@@ -63,7 +63,7 @@ export default function GoalWizard({ initial, onDone, onCancel }: Props) {
 
   const plan = isValidProfile(p) ? calcPlan(p) : null;
   const deficit = p.deficitKcal ?? DEFAULT_DEFICIT;
-  const recomp = plan && p.weightKg ? recompDeficit(p.weightKg, plan.bmi, plan.tdee) : null;
+  const recomp = plan && p.weightKg ? recompDeficit(p.weightKg, plan.bmi, plan.tdeeTotal) : null;
 
   return (
     <section className="card wizard">

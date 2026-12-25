@@ -1,12 +1,13 @@
 "use client";
 
-import { store } from "./storage";
+import { newId, store } from "./storage";
 import type { Workout } from "./exercise";
 import type { GoalEntry, Meal, Preset } from "./types";
 
 // ชั้นจัดการข้อมูลของแอป
-// - cloud: Supabase เป็นข้อมูลหลัก และเก็บสำเนาไว้ในเครื่องด้วย
-// - local: ยังไม่ได้ตั้งค่า Supabase (หรือเชื่อมไม่ได้) ใช้ localStorage อย่างเดียว
+// - Supabase เป็นข้อมูลหลัก ในเครื่องเก็บสำเนาไว้ดูตอนไม่มีเน็ต
+// - ทุกการบันทึกเข้า "คิวรอส่ง" (outbox) ในเครื่องก่อน แล้วค่อยส่งขึ้นเซิร์ฟเวอร์
+//   ส่งไม่ได้ (เน็ตหลุด/เซิร์ฟเวอร์มีปัญหา) ก็ค้างในคิวไว้ และส่งใหม่เองทีหลัง ข้อมูลจึงไม่หาย
 
 export type Backend = "cloud" | "local";
 
@@ -21,18 +22,12 @@ export type AppData = Snapshot & {
 
 export class AuthError extends Error {}
 
-// ยืนยันตัวตนด้วย cookie เซสชัน (httpOnly) ที่เบราว์เซอร์แนบให้เอง ไม่ต้องส่งรหัสผ่าน
-// (พารามิเตอร์ password ยังคงไว้เพื่อไม่ต้องแก้ทุกจุดที่เรียก แต่ไม่ได้ใช้แล้ว)
-function headers(_password?: string) {
-  void _password;
-  return { "content-type": "application/json" };
-}
-
 export type AccountUser = { id: string; email: string };
 
 function localData(warning?: string): AppData {
   return {
-    backend: "local",
+    // เคยล็อกอินในเครื่องนี้แล้ว = ยังนับเป็น cloud (แค่ตอนนี้ต่อไม่ได้) บันทึกจะเข้าคิวรอส่ง
+    backend: store.getUserId() ? "cloud" : "local",
     meals: store.getMeals(),
     presets: store.getPresets(),
     goals: store.getGoals(),
@@ -49,10 +44,10 @@ function cacheLocally(d: Snapshot) {
   store.setWorkouts(d.workouts);
 }
 
-export async function loadData(password: string): Promise<AppData> {
+export async function loadData(): Promise<AppData> {
   let res: Response;
   try {
-    res = await fetch("/api/data", { headers: headers(password), cache: "no-store" });
+    res = await fetch("/api/data", { cache: "no-store" });
   } catch {
     return localData("ออฟไลน์อยู่ ใช้ข้อมูลในเครื่องไปก่อน");
   }
@@ -70,7 +65,7 @@ export async function loadData(password: string): Promise<AppData> {
     store.setUserId(body.user.id);
   }
 
-  const data: AppData = {
+  const server: AppData = {
     user: body.user,
     backend: "cloud",
     meals: body.meals,
@@ -81,8 +76,9 @@ export async function loadData(password: string): Promise<AppData> {
     settings: { ...store.getSettings(), ...(body.settings ?? {}) },
     warning: body.workoutsError,
   };
+  // รายการที่ยังส่งไม่สำเร็จ: วางทับข้อมูลจากเซิร์ฟเวอร์ ไม่อย่างนั้นจะหายจากหน้าจอ
+  const data = applyPending(server, store.getOutbox());
   store.setSettings(data.settings);
-
   cacheLocally(data);
   return data;
 }
@@ -93,54 +89,107 @@ function mergeDetails(remote: Workout[]): Workout[] {
   return remote.map((w) => (w.details || !local.get(w.id)?.details ? w : { ...w, details: local.get(w.id)!.details }));
 }
 
-export async function saveSetting(backend: Backend, password: string, key: string, value: unknown) {
-  store.setSettings({ ...store.getSettings(), [key]: value });
-  if (backend !== "cloud") return null;
-  try {
-    const res = await fetch("/api/data", {
-      method: "POST",
-      headers: headers(password),
-      body: JSON.stringify({ action: "saveSetting", key, value }),
-    });
-    if (res.ok) return null;
-    const e = await res.json().catch(() => ({}));
-    return e.error || "บันทึกการตั้งค่าไม่สำเร็จ";
-  } catch {
-    return "ออฟไลน์อยู่ บันทึกการตั้งค่าไว้ในเครื่องแล้ว";
-  }
-}
+// ---------- การเขียน: บันทึกในเครื่องทันที → เข้าคิว → ส่งขึ้น Supabase ----------
 
-// ---------- การเขียน: บันทึกในเครื่องทันที แล้วส่งขึ้น Supabase ----------
-
-type Mutation =
+export type Mutation =
   | { action: "saveMeal"; meal: Meal }
   | { action: "deleteMeal"; id: string }
   | { action: "savePreset"; preset: Preset }
   | { action: "deletePreset"; id: string }
   | { action: "addGoal"; goal: GoalEntry }
   | { action: "saveWorkout"; workout: Workout }
-  | { action: "deleteWorkout"; id: string };
+  | { action: "deleteWorkout"; id: string }
+  | { action: "saveSetting"; key: string; value: unknown };
 
-export async function persist(
-  backend: Backend,
-  password: string,
-  next: Snapshot,
-  mutation: Mutation,
-): Promise<string | null> {
-  cacheLocally(next);
-  if (backend !== "cloud") return null;
-  try {
-    const res = await fetch("/api/data", {
-      method: "POST",
-      headers: headers(password),
-      body: JSON.stringify(mutation),
-    });
-    if (res.ok) return null;
-    const e = await res.json().catch(() => ({}));
-    return e.error || `บันทึกลงฐานข้อมูลไม่สำเร็จ (${res.status})`;
-  } catch {
-    return "ออฟไลน์อยู่ บันทึกไว้ในเครื่องแล้ว แต่ยังไม่ได้ส่งขึ้นฐานข้อมูล";
+/** รายการในคิว: key ใช้แยกแต่ละรายการ, tries = จำนวนครั้งที่เซิร์ฟเวอร์ตอบว่าบันทึกไม่ได้ */
+export type Pending = { key: string; tries: number; m: Mutation };
+
+const MAX_TRIES = 5;
+
+/** แทนที่ตัวที่ id เดิม หรือเพิ่มใหม่ถ้ายังไม่มี (แก้รายการเดิมต้องไม่กลายเป็น 2 รายการ) */
+export function upsertById<T extends { id: string }>(list: T[], item: T): T[] {
+  return list.some((x) => x.id === item.id) ? list.map((x) => (x.id === item.id ? item : x)) : [...list, item];
+}
+
+export function applyPending(data: AppData, pending: Pending[]): AppData {
+  const d = { ...data, settings: { ...data.settings } };
+  for (const { m } of pending) {
+    switch (m.action) {
+      case "saveMeal": d.meals = upsertById(d.meals, m.meal); break;
+      case "deleteMeal": d.meals = d.meals.filter((x) => x.id !== m.id); break;
+      case "savePreset": d.presets = upsertById(d.presets, m.preset); break;
+      case "deletePreset": d.presets = d.presets.filter((x) => x.id !== m.id); break;
+      case "addGoal": d.goals = upsertById(d.goals, m.goal); break;
+      case "saveWorkout": d.workouts = upsertById(d.workouts, m.workout); break;
+      case "deleteWorkout": d.workouts = d.workouts.filter((x) => x.id !== m.id); break;
+      case "saveSetting": d.settings[m.key] = m.value; break;
+    }
   }
+  return d;
+}
+
+export const pendingCount = () => store.getOutbox().length;
+
+function enqueue(m: Mutation) {
+  // การตั้งค่าตัวเดียวกัน: เก็บเฉพาะค่าล่าสุด
+  const box = store.getOutbox().filter((x) => !(m.action === "saveSetting" && x.m.action === "saveSetting" && x.m.key === m.key));
+  store.setOutbox([...box, { key: newId(), tries: 0, m }]);
+}
+
+async function sendAll(): Promise<string | null> {
+  let problem: string | null = null;
+  for (const { key } of store.getOutbox()) {
+    // อ่านคิวใหม่ทุกรอบ เพราะระหว่างรอเน็ตอาจมีรายการเพิ่มหรือถูกแทนที่
+    const item = store.getOutbox().find((x) => x.key === key);
+    if (!item) continue;
+    const drop = () => store.setOutbox(store.getOutbox().filter((x) => x.key !== key));
+
+    let res: Response;
+    try {
+      res = await fetch("/api/data", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(item.m),
+      });
+    } catch {
+      return "ไม่มีเน็ต บันทึกไว้ในเครื่องแล้ว จะส่งให้เองเมื่อกลับมาออนไลน์";
+    }
+    if (res.ok) {
+      drop();
+      continue;
+    }
+    const error: string = (await res.json().catch(() => ({}))).error || `บันทึกไม่สำเร็จ (${res.status})`;
+    if (res.status === 401) return "เซสชันหมดอายุ บันทึกไว้ในเครื่องแล้ว ปิดแอปแล้วเปิดใหม่เพื่อเข้าสู่ระบบ";
+    if (res.status === 429) return "บันทึกไว้ในเครื่องแล้ว จะส่งใหม่อีกครั้งในไม่ช้า";
+    // ข้อมูลไม่ถูกต้อง ส่งกี่ครั้งก็ไม่ผ่าน: เอาออกจากคิว ไม่ให้ขวางรายการอื่น
+    if (res.status < 500 || item.tries + 1 >= MAX_TRIES) {
+      drop();
+      problem = `มีรายการที่บันทึกขึ้นฐานข้อมูลไม่ได้: ${error}`;
+    } else {
+      store.setOutbox(store.getOutbox().map((x) => (x.key === key ? { ...x, tries: x.tries + 1 } : x)));
+      problem = "เซิร์ฟเวอร์มีปัญหา บันทึกไว้ในเครื่องแล้ว จะส่งใหม่ให้เอง";
+    }
+  }
+  return problem;
+}
+
+// ส่งทีละรอบต่อกัน ไม่ให้สองรอบส่งรายการเดียวกันพร้อมกัน
+let chain: Promise<string | null> = Promise.resolve(null);
+export function flushOutbox(): Promise<string | null> {
+  chain = chain.then(sendAll, sendAll);
+  return chain;
+}
+
+export async function persist(next: Snapshot, mutation: Mutation): Promise<string | null> {
+  cacheLocally(next);
+  enqueue(mutation);
+  return flushOutbox();
+}
+
+export async function saveSetting(key: string, value: unknown): Promise<string | null> {
+  store.setSettings({ ...store.getSettings(), [key]: value });
+  enqueue({ action: "saveSetting", key, value });
+  return flushOutbox();
 }
 
 // ---------- บัญชีผู้ใช้ ----------

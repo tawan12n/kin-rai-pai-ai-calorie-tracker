@@ -14,7 +14,6 @@ import {
   exerciseInfo,
   lastSetsFor,
   slotsFor,
-  splitFor,
   weekRange,
   weekdayOf,
   weeklyLiftStats,
@@ -144,8 +143,6 @@ export function TodayWorkout({
       })),
     };
   }
-
-  const doneToday = workouts.some((w) => w.date === date && w.kind === "weights");
 
   if (summary) return <SummaryCard s={summary} onClose={() => setSummary(null)} />;
 
@@ -319,7 +316,7 @@ function SessionView({
   const done = rows.reduce((s, r) => s + r.sets.filter((x) => x.done).length, 0);
   const elapsedMin = (now - session.startedAt) / 60000;
   const autoMinutes = elapsedMin >= 10 ? Math.round(elapsedMin) : plan.weightMinutes;
-  const minutes = minutesInput !== null ? Number(minutesInput) || 0 : autoMinutes;
+  const minutes = minutesInput !== null ? Math.round(Number(minutesInput)) || 0 : autoMinutes;
   const kcal = burnKcal(bmr, "weights", minutes, session.intensity);
 
   const doneSets: SetEntry[] = rows.flatMap((r) =>

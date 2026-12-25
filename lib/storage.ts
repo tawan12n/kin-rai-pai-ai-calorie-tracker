@@ -3,6 +3,7 @@
 import type { GoalEntry, Meal, Preset } from "./types";
 import type { Profile } from "./profile";
 import type { Workout } from "./exercise";
+import type { Pending } from "./data";
 
 // สำเนาข้อมูลในเครื่อง (localStorage)
 // - ถ้ายังไม่ตั้งค่า Supabase: ใช้เป็นที่เก็บหลัก
@@ -15,8 +16,7 @@ const KEYS = {
   presets: "krp.presets",
   goals: "krp.goals",
   workouts: "krp.workouts",
-  password: "krp.password", // รุ่นเก่า (ก่อนมีระบบบัญชี) ล้างทิ้งตอนเริ่ม
-  migrated: "krp.migrated",
+  outbox: "krp.outbox", // รายการที่ยังไม่ได้ส่งขึ้นฐานข้อมูล
   user: "krp.user",
   // รุ่นเก่า (ก่อนมีประวัติเป้าหมาย)
   goal: "krp.goal",
@@ -65,6 +65,8 @@ export const store = {
   setWorkouts: (w: Workout[]) => write(KEYS.workouts, w),
   getSettings: () => read<Record<string, unknown>>("krp.settings", {}),
   setSettings: (s: Record<string, unknown>) => write("krp.settings", s),
+  getOutbox: () => read<Pending[]>(KEYS.outbox, []),
+  setOutbox: (p: Pending[]) => write(KEYS.outbox, p),
   getUserId: () => read<string>(KEYS.user, ""),
   setUserId: (id: string) => write(KEYS.user, id),
   /** ล้างข้อมูลทั้งหมดในเครื่อง (ออกจากระบบ / เปลี่ยนบัญชี) ไม่ให้คนต่อไปเห็นข้อมูลคนก่อน */

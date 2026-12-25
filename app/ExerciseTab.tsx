@@ -4,10 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import {
   ACTIVITY_DEFS,
   DEFAULT_EXERCISE,
-  EAT_BACK_OPTIONS,
   INTENSITIES,
   activityDef,
-  burnKcal,
   cardioAmountText,
   cardioBurn,
   cardioUnitOf,
@@ -26,7 +24,6 @@ import { LiftStats, SetsSummary, TodayWorkout } from "./Training";
 import type { ProgramCustom } from "@/lib/training";
 
 const fmt = (n: number) => Math.round(n).toLocaleString();
-const QUICK_MIN = [15, 30, 45, 60, 90];
 
 type Props = {
   profile: Profile | null;
@@ -463,7 +460,8 @@ function StepsCard({
   const r = stepsBurn(body, shown, profile.lifestyle);
   const pct = Math.min(100, (shown / STEPS_GOAL) * 100);
   const basePct = Math.min(100, (r.baseline / STEPS_GOAL) * 100);
-  const id = `steps-${date}`;
+  // แก้ค่าของวันเดิม = ใช้ id เดิม, วันใหม่ = id สุ่ม (เดิมใช้วันที่เป็น id ซึ่งชนกับบัญชีอื่น)
+  const id = record?.id ?? newId();
 
   function save() {
     if (steps <= 0) {

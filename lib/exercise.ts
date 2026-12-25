@@ -182,10 +182,3 @@ export function cardioAmountText(w: { details?: WorkoutDetails | null; minutes: 
   }
   return `${w.minutes} นาที`;
 }
-
-// กินชดเชยแคลที่เผา: ตัวเลขจากสูตรมักสูงกว่าความจริง จึงแนะนำ 50%
-export const EAT_BACK_OPTIONS = [
-  { pct: 0, label: "ไม่กินชดเชย", desc: "ลดเร็วขึ้น" },
-  { pct: 50, label: "ชดเชยครึ่งหนึ่ง", desc: "แนะนำ (สูตรมักประเมินสูงไป)" },
-  { pct: 100, label: "ชดเชยทั้งหมด", desc: "ได้กินเพิ่มเต็มที่" },
-];

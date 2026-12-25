@@ -229,6 +229,9 @@ export function adviceFor(profile: Profile, trend: Trend, weeks: WeekStat[], day
   const proteinHit = last14.length ? last14.filter((d) => d.protein >= d.proteinMin).length / last14.length : 0;
   const avgProtein = last14.length ? last14.reduce((s, d) => s + d.protein, 0) / last14.length : 0;
   const losing = plan.adjust < 0;
+  const gaining = plan.adjust > 0;
+  // เป้าเฉลี่ยของวันที่บันทึก (รวมส่วนที่กินเพิ่มได้จากการออกกำลังกาย) ไม่ใช่เป้าวันพัก
+  const avgTarget = last14.length ? last14.reduce((s, d) => s + d.target, 0) / last14.length : plan.target;
 
   if (days.length === 0) {
     tips.push({ level: "info", title: "เริ่มบันทึกอาหาร", detail: "ยังไม่มีข้อมูลอาหาร บันทึกทุกมื้อสัก 1–2 สัปดาห์ แอปจะวิเคราะห์ได้แม่นขึ้นมาก" });
@@ -260,6 +263,27 @@ export function adviceFor(profile: Profile, trend: Trend, weeks: WeekStat[], day
         ? "2–3 สัปดาห์แรกน้ำหนักลดเร็วเพราะร่างกายเสียน้ำและไกลโคเจน เป็นเรื่องปกติ ดูต่ออีก 1–2 สัปดาห์ก่อนปรับ"
         : `ลดสัปดาห์ละ ${(-trend.actualRate!).toFixed(2)} กก. เกินขีดที่ปลอดภัย ${trend.safeMaxLoss.toFixed(2)} กก. ลองกินเพิ่มวันละประมาณ ${r(Math.max(150, add))} kcal (เน้นคาร์บรอบออกกำลังกาย) และดูว่ายังยกน้ำหนักได้เท่าเดิมไหม`,
     });
+  } else if (gaining && trend.verdict === "fast") {
+    tips.push({
+      level: "info",
+      title: "น้ำหนักขึ้นเร็วกว่าแผน",
+      detail: `ขึ้นสัปดาห์ละ ${trend.actualRate!.toFixed(2)} กก. (แผน ${trend.plannedRate.toFixed(2)}) ส่วนที่เร็วเกินมักเป็นไขมัน ถ้าเป็นแบบนี้ต่ออีก 2 สัปดาห์ ลองลดเป้าวันละ 100–200 kcal`,
+    });
+  } else if (gaining && (trend.verdict === "slow" || trend.verdict === "wrong_way")) {
+    const under = avgTarget - avgIntake;
+    tips.push(
+      under > 150
+        ? {
+            level: "warn",
+            title: "น้ำหนักขึ้นช้า เพราะกินไม่ถึงเป้า",
+            detail: `2 สัปดาห์ล่าสุดกินเฉลี่ย ${r(avgIntake).toLocaleString()} kcal/วัน ต่ำกว่าเป้า ${r(under)} kcal ลองเพิ่มมื้อว่างที่แคลสูงแต่กินง่าย เช่น นม กล้วย ถั่ว ให้ถึงเป้าก่อน`,
+          }
+        : {
+            level: "info",
+            title: "น้ำหนักขึ้นช้ากว่าแผน",
+            detail: "กินได้ตามเป้าแล้วแต่น้ำหนักยังไม่ค่อยขึ้น ร่างกายอาจใช้พลังงานมากกว่าสูตร ถ้าอีก 2 สัปดาห์ยังช้า ให้เพิ่มเป้าวันละ 100–150 kcal",
+          },
+    );
   } else if (trend.verdict === "fast") {
     tips.push({
       level: "info",
@@ -269,12 +293,12 @@ export function adviceFor(profile: Profile, trend: Trend, weeks: WeekStat[], day
         : "ถ้ารู้สึกเหนื่อย หิวมาก หรือแรงตก ให้กินเพิ่มวันละ 100–200 kcal ถ้ารู้สึกปกติก็ทำต่อได้",
     });
   } else if (trend.verdict === "slow" || trend.verdict === "wrong_way") {
-    const overTarget = avgIntake - plan.target;
+    const overTarget = avgIntake - avgTarget;
     if (overTarget > 150) {
       tips.push({
         level: "warn",
         title: losing ? "น้ำหนักลดช้า เพราะกินเกินเป้า" : "ช้ากว่าแผน",
-        detail: `2 สัปดาห์ล่าสุดกินเฉลี่ย ${r(avgIntake).toLocaleString()} kcal/วัน เกินเป้า ${r(overTarget)} kcal แผนเดิมยังใช้ได้ ลองคุมให้ใกล้เป้า ${r(plan.target).toLocaleString()} kcal ก่อนลดเป้าลง`,
+        detail: `2 สัปดาห์ล่าสุดกินเฉลี่ย ${r(avgIntake).toLocaleString()} kcal/วัน เกินเป้า ${r(overTarget)} kcal แผนเดิมยังใช้ได้ ลองคุมให้ใกล้เป้าเฉลี่ย ${r(avgTarget).toLocaleString()} kcal ก่อนลดเป้าลง`,
       });
     } else if (trend.observedTdee && trend.observedTdee < trend.formulaTdee - 150) {
       tips.push({

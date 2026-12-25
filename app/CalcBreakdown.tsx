@@ -32,7 +32,6 @@ export default function CalcBreakdown({ profile: p, goal, eaten, burned, eatBack
   const katch = 370 + 21.6 * lbm;
   const eatback = plan.targetMode === "daily";
   const allowance = eatback ? dayTarget(plan, burned) + (goal - Math.round(plan.target)) : goal;
-  const bonus = allowance - goal;
   const remaining = allowance - eaten;
   const usedToday = plan.tdeeBase + burned;
   const atFloor = eatback && usedToday - plan.deficit < plan.floor;
@@ -153,7 +152,8 @@ export default function CalcBreakdown({ profile: p, goal, eaten, burned, eatBack
           )}
           {manual && <div className="calc-note warnish">ตอนนี้ใช้เป้าที่ตั้งเองในหน้าตั้งค่า ({fmt(goal)}) แทนค่าตามสูตร ({fmt(plan.target)})</div>}
           <div className="calc-note">
-            ขาดเฉลี่ย {fmt(plan.effectiveDeficit)} kcal/วัน ≈ {((plan.effectiveDeficit * 7) / 7700).toFixed(2)} กก./สัปดาห์
+            {plan.effectiveDeficit < 0 ? "เกิน" : "ขาด"}เฉลี่ย {fmt(Math.abs(plan.effectiveDeficit))} kcal/วัน ≈{" "}
+            {((Math.abs(plan.effectiveDeficit) * 7) / 7700).toFixed(2)} กก./สัปดาห์
             {!eatback && plan.exerciseDaily > 0 && " (ถ้าเล่นตามแผน)"}
           </div>
         </div>
@@ -176,10 +176,12 @@ export default function CalcBreakdown({ profile: p, goal, eaten, burned, eatBack
                 <span>ใช้ไปทั้งวัน ({fmt(plan.tdeeBase)} + ออกกำลังกาย/ก้าวเดิน {fmt(burned)})</span>
                 <b>{fmt(usedToday)}</b>
               </div>
-              <div className="calc-row">
-                <span>− ขาด</span>
-                <b>−{fmt(plan.deficit)}</b>
-              </div>
+              {Math.round(plan.dayAdjust) !== 0 && (
+                <div className="calc-row">
+                  <span>{plan.dayAdjust > 0 ? "+ กินเกินตามเป้า" : "− ขาด"}</span>
+                  <b>{signed(plan.dayAdjust)}</b>
+                </div>
+              )}
               <div className="calc-row">
                 <span>= กินได้วันนี้ {atFloor && <small>(ไม่ต่ำกว่า BMR {fmt(plan.floor)})</small>}</span>
                 <b>{fmt(allowance)}</b>

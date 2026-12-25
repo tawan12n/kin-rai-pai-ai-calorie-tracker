@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { DEFAULT_FREQUENT, FOODS, FOOD_CATS, catOf, type Food, type FoodCat } from "@/lib/foods";
+import { DEFAULT_FREQUENT, FOODS, FOOD_CATS, type Food } from "@/lib/foods";
 import {
   itemTotals,
   per100FromDb,
@@ -18,8 +18,8 @@ import PickFoods from "./PickFoods";
 import ScanPanel from "./ScanPanel";
 import MacroFill from "./MacroFill";
 import { localDate, localTime, newId, resizeImage, store, type Preset } from "@/lib/storage";
-import { GOALS, calcPlan, dayTarget, durationText, finishDate, macrosFor, type Profile } from "@/lib/profile";
-import { AuthError, authRequest, loadData, persist, saveSetting, type AccountUser, type Backend, type Snapshot } from "@/lib/data";
+import { GOALS, calcPlan, dayTarget, finishDate, macrosFor, type Profile } from "@/lib/profile";
+import { AuthError, authRequest, flushOutbox, loadData, pendingCount, persist, saveSetting, upsertById, type AccountUser, type Backend, type Mutation, type Snapshot } from "@/lib/data";
 import { AccountPanel, AuthScreen } from "./AuthScreen";
 import type { ProgramCustom } from "@/lib/training";
 import type { Workout } from "@/lib/exercise";
@@ -69,8 +69,6 @@ export default function Home() {
   // ยังไม่ได้ล็อกอิน: แสดงหน้าเข้าสู่ระบบแทนแอป (null = เข้าแล้ว)
   const [locked, setLocked] = useState<string | null>(null);
   const [account, setAccount] = useState<AccountUser | null>(null);
-  // ยืนยันตัวตนด้วย cookie แล้ว ค่านี้ส่งต่อให้ component เดิมเฉยๆ (ไม่ได้ใช้)
-  const password = "";
   const [date, setDate] = useState(localDate());
   const [showWizard, setShowWizard] = useState(false);
   const [goalInput, setGoalInput] = useState("");
@@ -79,7 +77,6 @@ export default function Home() {
   const [showCalc, setShowCalc] = useState(false);
   const [fillMacro, setFillMacro] = useState<"protein" | "carbs" | "fat" | null>(null);
   const [addMode, setAddMode] = useState<"type" | "photo" | "pick" | "scan">("type");
-  const [pickCat, setPickCat] = useState<FoodCat>("dish");
 
   // เป้าปัจจุบัน = แถวล่าสุดในประวัติเป้าหมาย
   const currentGoal = goals.at(-1) ?? null;
@@ -98,9 +95,9 @@ export default function Home() {
   const [showSettings, setShowSettings] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  async function reload(pw: string) {
+  async function reload() {
     try {
-      const d = await loadData(pw);
+      const d = await loadData();
       setMeals(d.meals);
       setPresets(d.presets);
       setGoals(d.goals);
@@ -115,6 +112,7 @@ export default function Home() {
       setLocked(null);
       setSyncMsg(d.warning ?? null);
       if (!d.goals.some((g) => g.profile)) setShowWizard(true); // ครั้งแรก: ถามเป้าหมายก่อน
+      if (d.user && pendingCount() > 0) setSyncMsg((await flushOutbox()) ?? d.warning ?? null); // ส่งรายการที่ค้างจากครั้งก่อน
     } catch (e) {
       if (e instanceof AuthError) {
         setLocked(e.message);
@@ -126,11 +124,47 @@ export default function Home() {
   }
 
   useEffect(() => {
-    localStorage.removeItem("krp.password"); // รหัสรวมแบบเก่า ไม่ใช้แล้ว
-    reload("");
+    reload();
   }, []);
 
+  // แอปเปิดค้างข้ามคืน: ถ้ากำลังดู "วันนี้" อยู่ ให้เลื่อนไปวันใหม่เอง (ไม่อย่างนั้นมื้อเช้าจะลงเป็นของเมื่อวาน)
+  // และส่งรายการที่ค้างเมื่อกลับมาออนไลน์หรือกลับมาเปิดแอป
+  const todayRef = useRef(localDate());
+  useEffect(() => {
+    if (locked !== null || !ready) return;
+    const checkDay = () => {
+      const now = localDate();
+      const prev = todayRef.current;
+      if (now === prev) return;
+      todayRef.current = now;
+      setDate((d) => (d === prev ? now : d));
+    };
+    const send = async () => {
+      if (pendingCount() > 0) setSyncMsg(await flushOutbox());
+    };
+    const onShow = () => {
+      if (document.visibilityState !== "visible") return;
+      checkDay();
+      send();
+    };
+    checkDay();
+    const t = setInterval(checkDay, 30_000);
+    document.addEventListener("visibilitychange", onShow);
+    window.addEventListener("online", send);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", onShow);
+      window.removeEventListener("online", send);
+    };
+  }, [locked, ready]);
+
   async function logout() {
+    // ออกจากระบบจะล้างข้อมูลในเครื่อง ถ้ายังมีรายการที่ไม่ได้ส่ง ให้ส่งก่อน ไม่อย่างนั้นหาย
+    if (pendingCount() > 0) await flushOutbox();
+    if (pendingCount() > 0) {
+      setSyncMsg(`ยังออกจากระบบไม่ได้ มี ${pendingCount()} รายการที่ยังไม่ได้ส่งขึ้นฐานข้อมูล ต่อเน็ตแล้วลองใหม่`);
+      return;
+    }
     await authRequest("logout").catch(() => {});
     store.clearAll(); // ไม่ทิ้งข้อมูลไว้ในเครื่องให้คนต่อไปเห็น
     setMeals([]);
@@ -153,7 +187,7 @@ export default function Home() {
   // บันทึกการเปลี่ยนแปลง: อัปเดตหน้าจอทันที แล้วส่งขึ้นฐานข้อมูล
   async function commit(
     next: Partial<Snapshot>,
-    mutation: Parameters<typeof persist>[3],
+    mutation: Mutation,
   ) {
     const all: Snapshot = {
       meals: next.meals ?? meals,
@@ -165,7 +199,7 @@ export default function Home() {
     if (next.presets) setPresets(next.presets);
     if (next.goals) setGoals(next.goals);
     if (next.workouts) setWorkouts(next.workouts);
-    const err = await persist(backend, password, all, mutation);
+    const err = await persist(all, mutation);
     setSyncMsg(err);
   }
 
@@ -175,7 +209,7 @@ export default function Home() {
   }
 
   function saveWorkout(w: Workout) {
-    commit({ workouts: [...workouts, w] }, { action: "saveWorkout", workout: w });
+    commit({ workouts: upsertById(workouts, w) }, { action: "saveWorkout", workout: w });
   }
   function deleteWorkout(id: string) {
     commit({ workouts: workouts.filter((w) => w.id !== id) }, { action: "deleteWorkout", id });
@@ -266,7 +300,7 @@ export default function Home() {
     try {
       const res = await fetch("/api/analyze", {
         method: "POST",
-        headers: { "content-type": "application/json", "x-app-password": password },
+        headers: { "content-type": "application/json" },
         body: JSON.stringify({
           image,
           note: override ?? note,
@@ -275,7 +309,7 @@ export default function Home() {
       });
       const data = await res.json();
       if (!res.ok) {
-        if (res.status === 401) setShowSettings(true);
+        if (res.status === 401) setLocked("เซสชันหมดอายุ เข้าสู่ระบบอีกครั้ง");
         throw new Error(data.error || "เกิดข้อผิดพลาด");
       }
       setDraft({ title: data.title, items: data.items, notes: data.notes });
@@ -308,7 +342,7 @@ export default function Home() {
   // ---------- กินบ่อย: ปักหมุดเอง + อัตโนมัติจากประวัติ ----------
   function saveQuick(q: QuickSettings) {
     setQuick(q);
-    saveSetting(backend, password, "quick", q).then((e) => e && setSyncMsg(e));
+    saveSetting("quick", q).then((e) => e && setSyncMsg(e));
   }
   const isPinned = (it: MealItem) => quick.pinned.some((p) => quickKey(p) === quickKey(it));
   function togglePin(it: MealItem) {
@@ -382,8 +416,8 @@ export default function Home() {
     setMeals(all.meals);
     setPresets(all.presets);
     (async () => {
-      let err = await persist(backend, password, all, { action: "saveMeal", meal });
-      if (!err && preset) err = await persist(backend, password, all, { action: "savePreset", preset });
+      let err = await persist(all, { action: "saveMeal", meal });
+      if (preset) err = await persist(all, { action: "savePreset", preset });
       setSyncMsg(err);
     })();
     resetInput();
@@ -463,7 +497,7 @@ export default function Home() {
   }
 
   if (locked !== null) {
-    return <AuthScreen notice={locked === "กรุณาเข้าสู่ระบบ" ? null : locked} onDone={() => reload("")} />;
+    return <AuthScreen notice={locked === "กรุณาเข้าสู่ระบบ" ? null : locked} onDone={() => reload()} />;
   }
 
   return (
@@ -569,7 +603,6 @@ export default function Home() {
           goals={goals}
           workouts={workouts}
           profile={profile}
-          password={password}
           onOpenWizard={() => setShowWizard(true)}
         />
       )}
@@ -587,7 +620,7 @@ export default function Home() {
           program={program}
           onSaveProgram={(c) => {
             setProgram(c);
-            saveSetting(backend, password, "program", c).then(setSyncMsg);
+            saveSetting("program", c).then(setSyncMsg);
           }}
         />
       )}
@@ -938,11 +971,10 @@ export default function Home() {
             <ScanPanel
               customFoods={customFoods}
               cats={[...FOOD_CATS, ...customCats]}
-              password={password}
               onSaveFood={(f) => {
                 const v = customFoods.some((x) => x.id === f.id) ? customFoods.map((x) => (x.id === f.id ? f : x)) : [...customFoods, f];
                 setCustomFoods(v);
-                saveSetting(backend, password, "customFoods", v).then((e) => e && setSyncMsg(e));
+                saveSetting("customFoods", v).then((e) => e && setSyncMsg(e));
               }}
               onAdd={(it) => addMealItem({ ...it })}
             />
@@ -954,16 +986,15 @@ export default function Home() {
               customCats={customCats}
               onSaveFoods={(v) => {
                 setCustomFoods(v);
-                saveSetting(backend, password, "customFoods", v).then((e) => e && setSyncMsg(e));
+                saveSetting("customFoods", v).then((e) => e && setSyncMsg(e));
               }}
               onSaveCats={(v) => {
                 setCustomCats(v);
-                saveSetting(backend, password, "customCats", v).then((e) => e && setSyncMsg(e));
+                saveSetting("customCats", v).then((e) => e && setSyncMsg(e));
               }}
               onAdd={(it) => addMealItem({ ...it })}
               isPinned={isPinned}
               togglePin={togglePin}
-              password={password}
             />
           )}
         </section>

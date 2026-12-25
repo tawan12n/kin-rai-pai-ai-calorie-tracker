@@ -26,11 +26,10 @@ type Props = {
   goals: GoalEntry[];
   workouts: Workout[];
   profile: Profile | null;
-  password: string;
   onOpenWizard: () => void;
 };
 
-export default function Dashboard({ meals, goals, workouts, profile, password, onOpenWizard }: Props) {
+export default function Dashboard({ meals, goals, workouts, profile, onOpenWizard }: Props) {
   const days = useMemo(() => dailyStats(meals, goals, workouts), [meals, goals, workouts]);
   const weeks = useMemo(() => weeklyStats(days, 8), [days]);
   const trend = useMemo(() => (profile ? weightTrend(goals, days, profile) : null), [goals, days, profile]);
@@ -101,7 +100,6 @@ export default function Dashboard({ meals, goals, workouts, profile, password, o
           ))}
         </ul>
         <Coach
-          password={password}
           summary={{
             goal: goalLabel,
             reason: profile.reason,
@@ -358,7 +356,7 @@ function WeightCard({ goals, trend, profile }: { goals: GoalEntry[]; trend: Tren
 }
 
 // ---------- โค้ช AI ----------
-function Coach({ summary, password }: { summary: unknown; password: string }) {
+function Coach({ summary }: { summary: unknown }) {
   const [text, setText] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -369,7 +367,7 @@ function Coach({ summary, password }: { summary: unknown; password: string }) {
     try {
       const res = await fetch("/api/coach", {
         method: "POST",
-        headers: { "content-type": "application/json", "x-app-password": password },
+        headers: { "content-type": "application/json" },
         body: JSON.stringify({ summary }),
       });
       const data = await res.json();

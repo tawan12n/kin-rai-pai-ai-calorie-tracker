@@ -102,6 +102,19 @@ function fail(error: { message: string } | null) {
   return Response.json({ error: "บันทึกลงฐานข้อมูลไม่สำเร็จ" + hint }, { status: 500 });
 }
 
+// Supabase ส่งได้ครั้งละไม่เกิน 1,000 แถว: ดึงต่อเป็นหน้าๆ จนครบ (ไม่อย่างนั้นมื้อใหม่ล่าสุดจะหายไป)
+const PAGE = 1000;
+type Rows = { data: unknown[] | null; error: { message: string } | null };
+async function allRows(page: (from: number, to: number) => PromiseLike<Rows>): Promise<Rows> {
+  const out: unknown[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await page(from, from + PAGE - 1);
+    if (error) return { data: null, error };
+    out.push(...(data ?? []));
+    if ((data?.length ?? 0) < PAGE) return { data: out, error: null };
+  }
+}
+
 // ---------- GET: โหลดข้อมูลทั้งหมด (ของผู้ใช้ที่ล็อกอินเท่านั้น: RLS กรองให้) ----------
 export async function GET(req: Request) {
   const g = await guard(req, "data");
@@ -110,10 +123,10 @@ export async function GET(req: Request) {
 
   const workoutCols = "id,date,kind,activity,minutes,intensity,kcal";
   const [meals, presets, goals, workoutsFull, settings] = await Promise.all([
-    db.from("meals").select("id,date,time,title,items").order("date").order("time"),
+    allRows((a, b) => db.from("meals").select("id,date,time,title,items").order("date").order("time").order("id").range(a, b)),
     db.from("presets").select("id,title,items").order("created_at"),
-    db.from("goals").select("id,created_at,target_kcal,profile").order("created_at"),
-    db.from("workouts").select(workoutCols + ",details").order("date").order("created_at"),
+    allRows((a, b) => db.from("goals").select("id,created_at,target_kcal,profile").order("created_at").order("id").range(a, b)),
+    allRows((a, b) => db.from("workouts").select(workoutCols + ",details").order("date").order("created_at").order("id").range(a, b)),
     db.from("settings").select("key,value"),
   ]);
   const err = fail(meals.error ?? presets.error ?? goals.error);
@@ -123,7 +136,7 @@ export async function GET(req: Request) {
   let needsTrainingSql = false;
   if (workoutsFull.error && /details/i.test(workoutsFull.error.message)) {
     needsTrainingSql = true;
-    workouts = await db.from("workouts").select(workoutCols).order("date").order("created_at");
+    workouts = await allRows((a, b) => db.from("workouts").select(workoutCols).order("date").order("created_at").order("id").range(a, b));
   }
   if (workouts.error) console.error("[data] workouts:", workouts.error.message);
   if (settings.error) needsTrainingSql = true;
@@ -146,7 +159,7 @@ export async function GET(req: Request) {
       settings: Object.fromEntries((settings.data ?? []).map((s) => [s.key, s.value])),
       meals: meals.data as Meal[],
       presets: presets.data as Preset[],
-      goals: (goals.data ?? []).map(
+      goals: ((goals.data ?? []) as { id: string; created_at: string; target_kcal: number; profile: GoalEntry["profile"] }[]).map(
         (r): GoalEntry => ({ id: r.id, createdAt: r.created_at, targetKcal: r.target_kcal, profile: r.profile }),
       ),
     },

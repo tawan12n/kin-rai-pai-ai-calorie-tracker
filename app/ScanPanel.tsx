@@ -11,7 +11,6 @@ const r = Math.round;
 type Props = {
   customFoods: CustomFood[];
   cats: { id: string; label: string }[];
-  password: string;
   onSaveFood: (f: CustomFood) => void;
   onAdd: (item: MealItem) => void;
 };
@@ -24,7 +23,7 @@ type Stage =
   | { k: "needLabel"; code: string; name: string | null; msg: string };
 
 // โหมด "🔍 สแกน": บาร์โค้ด → สินค้าที่เคยบันทึก → Open Food Facts → ถ่ายฉลากให้ AI อ่าน
-export default function ScanPanel({ customFoods, cats, password, onSaveFood, onAdd }: Props) {
+export default function ScanPanel({ customFoods, cats, onSaveFood, onAdd }: Props) {
   const [stage, setStage] = useState<Stage>({ k: "idle" });
   const [cam, setCam] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -33,7 +32,6 @@ export default function ScanPanel({ customFoods, cats, password, onSaveFood, onA
   const videoRef = useRef<HTMLVideoElement>(null);
   const codePhotoRef = useRef<HTMLInputElement>(null);
   const labelPhotoRef = useRef<HTMLInputElement>(null);
-  const headers = { "x-app-password": password };
 
   const scanned = customFoods.filter((f) => f.barcode).slice(-6).reverse();
 
@@ -132,7 +130,7 @@ export default function ScanPanel({ customFoods, cats, password, onSaveFood, onA
     // 2) Open Food Facts
     setStage({ k: "looking", code, what: "กำลังค้นสินค้า…" });
     try {
-      const res = await fetch(`/api/barcode?code=${code}`, { headers });
+      const res = await fetch(`/api/barcode?code=${code}`);
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || "ค้นไม่สำเร็จ");
       if (d.found && d.per100 && d.per100.kcal > 0) {
@@ -166,7 +164,7 @@ export default function ScanPanel({ customFoods, cats, password, onSaveFood, onA
       const image = await resizeImage(file);
       const res = await fetch("/api/label", {
         method: "POST",
-        headers: { ...headers, "content-type": "application/json" },
+        headers: { "content-type": "application/json" },
         body: JSON.stringify({ image }),
       });
       const d = await res.json();
@@ -353,7 +351,6 @@ export default function ScanPanel({ customFoods, cats, password, onSaveFood, onA
           note={stage.note}
           cats={cats}
           defaultCat="pack"
-          password={password}
           onCancel={reset}
           onSave={(f) => {
             onSaveFood(f);

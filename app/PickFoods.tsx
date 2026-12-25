@@ -16,7 +16,6 @@ type Props = {
   onAdd: (item: MealItem) => void;
   isPinned: (it: MealItem) => boolean;
   togglePin: (it: MealItem) => void;
-  password: string;
 };
 
 export function customItem(f: CustomFood): MealItem {
@@ -113,7 +112,6 @@ export default function PickFoods(props: Props) {
           initial={editing === "new" ? null : editing}
           cats={allCats}
           defaultCat={cat}
-          password={props.password}
           onCancel={() => setEditing(null)}
           onSave={(f) => {
             const exists = customFoods.some((x) => x.id === f.id);
@@ -211,7 +209,6 @@ export function FoodForm({
   note,
   cats,
   defaultCat,
-  password,
   onCancel,
   onSave,
   onDelete,
@@ -223,7 +220,6 @@ export function FoodForm({
   note?: string;
   cats: { id: string; label: string }[];
   defaultCat: string;
-  password: string;
   onCancel: () => void;
   onSave: (f: CustomFood) => void;
   onDelete?: () => void;
@@ -251,7 +247,7 @@ export function FoodForm({
     try {
       const res = await fetch("/api/analyze", {
         method: "POST",
-        headers: { "content-type": "application/json", "x-app-password": password },
+        headers: { "content-type": "application/json" },
         body: JSON.stringify({ note: `${name.trim()} 1 ${unit} น้ำหนักประมาณ ${g} กรัม (รวมทุกอย่างในจาน)` }),
       });
       const data = await res.json();
