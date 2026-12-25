@@ -19,7 +19,7 @@ import ScanPanel from "./ScanPanel";
 import MacroFill from "./MacroFill";
 import { localDate, localTime, newId, resizeImage, store, type Preset } from "@/lib/storage";
 import { GOALS, calcPlan, dayTarget, finishDate, macrosFor, type Profile } from "@/lib/profile";
-import { AuthError, authRequest, flushOutbox, loadData, pendingCount, persist, saveSetting, upsertById, type AccountUser, type Backend, type Mutation, type Snapshot } from "@/lib/data";
+import { AuthError, authRequest, cachedData, flushOutbox, loadData, pendingCount, persist, saveSetting, upsertById, type AccountUser, type AppData, type Backend, type Mutation, type Snapshot } from "@/lib/data";
 import { AccountPanel, AuthScreen } from "./AuthScreen";
 import type { ProgramCustom } from "@/lib/training";
 import type { Workout } from "@/lib/exercise";
@@ -95,19 +95,23 @@ export default function Home() {
   const [showSettings, setShowSettings] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
+  function show(d: AppData) {
+    setMeals(d.meals);
+    setPresets(d.presets);
+    setGoals(d.goals);
+    setWorkouts(d.workouts);
+    setProgram((d.settings.program as ProgramCustom) ?? {});
+    const q = d.settings.quick as Partial<QuickSettings> | undefined;
+    setQuick({ pinned: q?.pinned ?? [], hidden: q?.hidden ?? [] });
+    setCustomFoods((d.settings.customFoods as CustomFood[]) ?? []);
+    setCustomCats((d.settings.customCats as CustomCat[]) ?? []);
+    setBackend(d.backend);
+  }
+
   async function reload() {
     try {
       const d = await loadData();
-      setMeals(d.meals);
-      setPresets(d.presets);
-      setGoals(d.goals);
-      setWorkouts(d.workouts);
-      setProgram((d.settings.program as ProgramCustom) ?? {});
-      const q = d.settings.quick as Partial<QuickSettings> | undefined;
-      setQuick({ pinned: q?.pinned ?? [], hidden: q?.hidden ?? [] });
-      setCustomFoods((d.settings.customFoods as CustomFood[]) ?? []);
-      setCustomCats((d.settings.customCats as CustomCat[]) ?? []);
-      setBackend(d.backend);
+      show(d);
       setAccount(d.user ?? null);
       setLocked(null);
       setSyncMsg(d.warning ?? null);
@@ -124,6 +128,12 @@ export default function Home() {
   }
 
   useEffect(() => {
+    // แสดงข้อมูลที่เก็บไว้ในเครื่องทันที ไม่ปล่อยจอว่างรอเน็ต แล้วค่อยอัปเดตจากฐานข้อมูล
+    const cached = cachedData();
+    if (cached?.goals.some((g) => g.profile)) {
+      show(cached);
+      setReady(true);
+    }
     reload();
   }, []);
 

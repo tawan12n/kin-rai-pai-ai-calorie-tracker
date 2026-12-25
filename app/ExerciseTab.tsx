@@ -92,7 +92,8 @@ export default function ExerciseTab(props: Props) {
           <LogCard profile={profile} date={date} dateLabel={dateLabel} onSave={props.onSaveWorkout} />
           <WeekCard profile={profile} workouts={workouts} date={date} />
           <LiftStats workouts={workouts} date={date} />
-          <PlanCard profile={profile} onSave={props.onSavePlan} />
+          {/* key: ข้อมูลร่างกายเปลี่ยน → เริ่มฟอร์มใหม่จากค่าล่าสุด ไม่ค้างค่าเก่า */}
+          <PlanCard key={JSON.stringify(profile)} profile={profile} onSave={props.onSavePlan} />
         </>
       )}
     </div>

@@ -31,7 +31,7 @@
 3. `npx vercel deploy --prod`
 4. ถ้าอยากให้ deploy อัตโนมัติ เชื่อม repo ด้วย `npx vercel git connect` จากนั้นทุกครั้งที่ push ขึ้น `main` เว็บจริงจะอัปเดตเอง ส่วน branch อื่นจะได้ลิงก์ preview แยก
 
-region ตั้งเป็นสิงคโปร์ (`sin1`) ใน `vercel.json` ควรเลือกให้ใกล้กับ Supabase
+region ตั้งเป็นโซล (`icn1`) ใน `vercel.json` ต้องเป็นภูมิภาคเดียวกับ Supabase ไม่อย่างนั้นทุกการโหลดจะช้าขึ้นหลายเท่า
 
 ## แอป Android
 

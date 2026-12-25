@@ -35,8 +35,14 @@ export default function History({ meals, goals, selected, onSelect }: Props) {
   const today = localDate();
 
   const days = useMemo(() => {
+    const from = shift(today, 1 - DAYS);
     const byDate = new Map<string, Meal[]>();
-    for (const m of meals) byDate.set(m.date, [...(byDate.get(m.date) ?? []), m]);
+    for (const m of meals) {
+      if (m.date < from) continue;
+      const list = byDate.get(m.date);
+      if (list) list.push(m);
+      else byDate.set(m.date, [m]);
+    }
     return Array.from({ length: DAYS }, (_, i) => {
       const date = shift(today, i - DAYS + 1);
       const dayMeals = byDate.get(date) ?? [];

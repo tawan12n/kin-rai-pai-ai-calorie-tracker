@@ -17,25 +17,11 @@ function weekStart(date: string) {
   return addDays(date, -dow);
 }
 
-// ข้อมูลร่างกาย/เป้า ณ วันนั้น (แถวล่าสุดที่ตั้งก่อนหรือในวันนั้น)
-function entryAt(goals: GoalEntry[], date: string): GoalEntry | null {
-  let found: GoalEntry | null = null;
-  for (const g of goals) {
-    if (localDate(new Date(g.createdAt)) <= date) found = g;
-  }
-  return found ?? goals[0] ?? null;
-}
 // เป้า kcal ที่ใช้อยู่ ณ วันนั้น
 export function targetOn(goals: GoalEntry[], date: string) {
-  return entryAt(goals, date)?.targetKcal ?? 2000;
-}
-
-function profileAt(goals: GoalEntry[], date: string): Profile | null {
-  let found: Profile | null = null;
-  for (const g of goals) {
-    if (g.profile && localDate(new Date(g.createdAt)) <= date) found = g.profile;
-  }
-  return found ?? goals.find((g) => g.profile)?.profile ?? null;
+  let found = goals[0];
+  for (const g of goals) if (localDate(new Date(g.createdAt)) <= date) found = g;
+  return found?.targetKcal ?? 2000;
 }
 
 export type DayStat = {
@@ -48,33 +34,59 @@ export type DayStat = {
   proteinMin: number;
 };
 
+/**
+ * สรุปรายวัน: O(n) เมื่อ n = จำนวนมื้อ + การออกกำลังกาย + เป้าที่เคยตั้ง
+ * - รวมยอดแต่ละวันในรอบเดียว
+ * - ไล่วันกับเป้าไปพร้อมกันด้วยตัวชี้ (ทั้งคู่เรียงตามเวลา) ไม่ค้นเป้าใหม่ทุกวัน
+ * - calcPlan คำนวณครั้งเดียวต่อเป้าหนึ่งชุด
+ */
 export function dailyStats(meals: Meal[], goals: GoalEntry[], workouts: Workout[] = []): DayStat[] {
-  const byDate = new Map<string, Meal[]>();
-  for (const m of meals) byDate.set(m.date, [...(byDate.get(m.date) ?? []), m]);
+  const byDate = new Map<string, { kcal: number; protein: number }>();
+  for (const m of meals) {
+    const t = sumTotals(m.items);
+    const d = byDate.get(m.date);
+    if (d) {
+      d.kcal += t.kcal;
+      d.protein += t.protein;
+    } else byDate.set(m.date, { kcal: t.kcal, protein: t.protein });
+  }
   const burnBy = new Map<string, number>();
   for (const w of workouts) burnBy.set(w.date, (burnBy.get(w.date) ?? 0) + w.kcal);
+
+  const goalDates = goals.map((g) => localDate(new Date(g.createdAt)));
+  // ก่อนตั้งเป้าครั้งแรก ใช้เป้า/ข้อมูลร่างกายชุดแรกที่มี
+  let target = goals[0]?.targetKcal ?? 2000;
+  let profile = goals.find((g) => g.profile)?.profile ?? null;
+  let plan = profile ? calcPlan(profile) : null;
+  let gi = 0;
+
   const out: DayStat[] = [];
-  for (const [date, ms] of byDate) {
-    const p = profileAt(goals, date);
-    const plan = p ? calcPlan(p) : null;
-    const t = sumTotals(ms.flatMap((m) => m.items));
+  // ข้อมูลเรียงวันมาอยู่แล้ว การ sort รายการที่เรียงแล้วจึงผ่านรอบเดียว
+  for (const [date, t] of [...byDate].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+    for (; gi < goals.length && goalDates[gi] <= date; gi++) {
+      target = goals[gi].targetKcal;
+      const p = goals[gi].profile;
+      if (p && p !== profile) {
+        profile = p;
+        plan = calcPlan(p);
+      }
+    }
     // แผนแบบแยก (lifestyle + exercise): TDEE พื้นฐาน + ที่เผาจริงวันนั้น
     // แผนรุ่นเก่า (activity factor): การออกกำลังกายรวมอยู่ในตัวคูณแล้ว ไม่บวกซ้ำ
-    const separate = !!(p?.lifestyle && p.exercise);
+    const separate = !!(profile?.lifestyle && profile.exercise);
     const burned = burnBy.get(date) ?? 0;
-    const baseTarget = entryAt(goals, date)?.targetKcal ?? 2000;
     out.push({
       date,
       intake: t.kcal,
       protein: t.protein,
       burned,
       // พลังงานที่ใช้จริงวันนั้น = กิจกรรมประจำวัน + ที่เผาจริงจากการออกกำลังกาย
-      tdee: separate && plan ? plan.tdeeBase + burned : (plan?.tdee ?? baseTarget),
-      target: separate && plan ? dayTarget(plan, burned) + (baseTarget - Math.round(plan.target)) : baseTarget,
+      tdee: separate && plan ? plan.tdeeBase + burned : (plan?.tdee ?? target),
+      target: separate && plan ? dayTarget(plan, burned) + (target - Math.round(plan.target)) : target,
       proteinMin: plan?.proteinMin ?? 0,
     });
   }
-  return out.sort((a, b) => a.date.localeCompare(b.date));
+  return out;
 }
 
 export type WeekStat = {

@@ -44,7 +44,13 @@ function cacheLocally(d: Snapshot) {
   store.setWorkouts(d.workouts);
 }
 
+/** ข้อมูลที่เก็บไว้ในเครื่องจากครั้งก่อน ใช้แสดงทันทีระหว่างรอเซิร์ฟเวอร์ (null = ยังไม่เคยล็อกอินในเครื่องนี้) */
+export function cachedData(): AppData | null {
+  return store.getUserId() ? localData() : null;
+}
+
 export async function loadData(): Promise<AppData> {
+  const since = sent.length; // จำไว้ว่าเริ่มโหลดตอนไหน เผื่อผู้ใช้บันทึกอะไรระหว่างรอ
   let res: Response;
   try {
     res = await fetch("/api/data", { cache: "no-store" });
@@ -77,7 +83,8 @@ export async function loadData(): Promise<AppData> {
     warning: body.workoutsError,
   };
   // รายการที่ยังส่งไม่สำเร็จ: วางทับข้อมูลจากเซิร์ฟเวอร์ ไม่อย่างนั้นจะหายจากหน้าจอ
-  const data = applyPending(server, store.getOutbox());
+  // รวมถึงรายการที่เพิ่งบันทึกระหว่างรอ: ส่งสำเร็จแล้วแต่คำตอบนี้อาจอ่านก่อนหน้านั้น
+  const data = applyPending(server, [...store.getOutbox(), ...sent.slice(since)]);
   store.setSettings(data.settings);
   cacheLocally(data);
   return data;
@@ -130,10 +137,15 @@ export function applyPending(data: AppData, pending: Pending[]): AppData {
 
 export const pendingCount = () => store.getOutbox().length;
 
+// ทุกรายการที่บันทึกตั้งแต่เปิดแอป (ในหน่วยความจำ)
+const sent: Pending[] = [];
+
 function enqueue(m: Mutation) {
   // การตั้งค่าตัวเดียวกัน: เก็บเฉพาะค่าล่าสุด
   const box = store.getOutbox().filter((x) => !(m.action === "saveSetting" && x.m.action === "saveSetting" && x.m.key === m.key));
-  store.setOutbox([...box, { key: newId(), tries: 0, m }]);
+  const item: Pending = { key: newId(), tries: 0, m };
+  sent.push(item);
+  store.setOutbox([...box, item]);
 }
 
 async function sendAll(): Promise<string | null> {

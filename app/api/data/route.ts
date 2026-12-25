@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { guard, readJson } from "@/lib/server/auth";
+import { guard, identify, readJson } from "@/lib/server/auth";
 import { sumTotals, type GoalEntry, type Meal, type Preset } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -102,33 +102,38 @@ function fail(error: { message: string } | null) {
   return Response.json({ error: "บันทึกลงฐานข้อมูลไม่สำเร็จ" + hint }, { status: 500 });
 }
 
-// Supabase ส่งได้ครั้งละไม่เกิน 1,000 แถว: ดึงต่อเป็นหน้าๆ จนครบ (ไม่อย่างนั้นมื้อใหม่ล่าสุดจะหายไป)
+// Supabase ส่งได้ครั้งละไม่เกิน 1,000 แถว: หน้าแรกบอกจำนวนทั้งหมดมาด้วย แล้วดึงหน้าที่เหลือพร้อมกัน
+// (ไม่อย่างนั้นมื้อใหม่ล่าสุดจะหายไป)
 const PAGE = 1000;
-type Rows = { data: unknown[] | null; error: { message: string } | null };
+type Rows = { data: unknown[] | null; error: { message: string } | null; count?: number | null };
 async function allRows(page: (from: number, to: number) => PromiseLike<Rows>): Promise<Rows> {
-  const out: unknown[] = [];
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await page(from, from + PAGE - 1);
-    if (error) return { data: null, error };
-    out.push(...(data ?? []));
-    if ((data?.length ?? 0) < PAGE) return { data: out, error: null };
-  }
+  const first = await page(0, PAGE - 1);
+  const total = first.count ?? first.data?.length ?? 0;
+  if (first.error || total <= PAGE) return first;
+  const rest = await Promise.all(
+    Array.from({ length: Math.ceil(total / PAGE) - 1 }, (_, i) => page((i + 1) * PAGE, (i + 2) * PAGE - 1)),
+  );
+  const failed = rest.find((r) => r.error);
+  if (failed) return failed;
+  return { data: [first, ...rest].flatMap((r) => r.data ?? []), error: null };
 }
 
 // ---------- GET: โหลดข้อมูลทั้งหมด (ของผู้ใช้ที่ล็อกอินเท่านั้น: RLS กรองให้) ----------
 export async function GET(req: Request) {
-  const g = await guard(req, "data");
+  const g = await identify(req, "data");
   if (!g.ok) return g.res;
   const db = g.db;
 
   const workoutCols = "id,date,kind,activity,minutes,intensity,kcal";
-  const [meals, presets, goals, workoutsFull, settings] = await Promise.all([
-    allRows((a, b) => db.from("meals").select("id,date,time,title,items").order("date").order("time").order("id").range(a, b)),
+  const [over, meals, presets, goals, workoutsFull, settings] = await Promise.all([
+    g.overLimit,
+    allRows((a, b) => db.from("meals").select("id,date,time,title,items", { count: "exact" }).order("date").order("time").order("id").range(a, b)),
     db.from("presets").select("id,title,items").order("created_at"),
-    allRows((a, b) => db.from("goals").select("id,created_at,target_kcal,profile").order("created_at").order("id").range(a, b)),
-    allRows((a, b) => db.from("workouts").select(workoutCols + ",details").order("date").order("created_at").order("id").range(a, b)),
+    allRows((a, b) => db.from("goals").select("id,created_at,target_kcal,profile", { count: "exact" }).order("created_at").order("id").range(a, b)),
+    allRows((a, b) => db.from("workouts").select(workoutCols + ",details", { count: "exact" }).order("date").order("created_at").order("id").range(a, b)),
     db.from("settings").select("key,value"),
   ]);
+  if (over) return over;
   const err = fail(meals.error ?? presets.error ?? goals.error);
   if (err) return err;
 
@@ -136,7 +141,7 @@ export async function GET(req: Request) {
   let needsTrainingSql = false;
   if (workoutsFull.error && /details/i.test(workoutsFull.error.message)) {
     needsTrainingSql = true;
-    workouts = await allRows((a, b) => db.from("workouts").select(workoutCols).order("date").order("created_at").order("id").range(a, b));
+    workouts = await allRows((a, b) => db.from("workouts").select(workoutCols, { count: "exact" }).order("date").order("created_at").order("id").range(a, b));
   }
   if (workouts.error) console.error("[data] workouts:", workouts.error.message);
   if (settings.error) needsTrainingSql = true;

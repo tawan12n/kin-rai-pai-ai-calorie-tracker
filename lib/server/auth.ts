@@ -111,9 +111,21 @@ export function originOk(req: Request) {
 }
 
 export type Guarded = { ok: false; res: Response } | { ok: true; user: SessionUser; db: SupabaseClient };
+type Identified = { ok: false; res: Response } | { ok: true; user: SessionUser; db: SupabaseClient; overLimit: Promise<Response | null> };
 
 // ---------- ด่านตรวจ ----------
 export async function guard(req: Request, bucket: Bucket): Promise<Guarded> {
+  const g = await identify(req, bucket);
+  if (!g.ok) return g;
+  const over = await g.overLimit;
+  return over ? { ok: false, res: over } : { ok: true, user: g.user, db: g.db };
+}
+
+/**
+ * เหมือน guard แต่ไม่รอผลนับโควตา: ให้ผู้เรียกดึงข้อมูลไปพร้อมกัน แล้วเช็ก overLimit ก่อนตอบ
+ * ใช้กับการอ่านเท่านั้น (การเขียนหรือเรียก AI ต้องรู้ผลก่อนลงมือ)
+ */
+export async function identify(req: Request, bucket: Bucket): Promise<Identified> {
   if (!originOk(req)) return { ok: false, res: deny(403, "ไม่อนุญาตคำขอจากเว็บอื่น") };
   if (!authConfigured()) {
     return { ok: false, res: deny(503, "เซิร์ฟเวอร์ยังไม่ได้ตั้งค่า SUPABASE_PUBLISHABLE_KEY") };
@@ -122,19 +134,22 @@ export async function guard(req: Request, bucket: Bucket): Promise<Guarded> {
   const user = await currentUser();
   if (!user) return { ok: false, res: deny(401, "กรุณาเข้าสู่ระบบ") };
 
+  return { ok: true, user, db: userDb(user.accessToken), overLimit: checkLimit(user.id, bucket) };
+}
+
+async function checkLimit(userId: string, bucket: Bucket): Promise<Response | null> {
   const lim = LIMITS[bucket];
   const counts = await withStore((s) =>
     Promise.all([
-      s.hit(`${bucket}:m:${user.id}`, 60),
-      lim.perDay ? s.hit(`${bucket}:d:${user.id}`, DAY_SEC) : Promise.resolve(0),
+      s.hit(`${bucket}:m:${userId}`, 60),
+      lim.perDay ? s.hit(`${bucket}:d:${userId}`, DAY_SEC) : Promise.resolve(0),
       bucket === "ai" ? s.hit("ai:d:global", DAY_SEC) : Promise.resolve(0),
     ]),
   );
-  if (counts[0] > lim.perMin) return { ok: false, res: deny(429, "ใช้งานถี่เกินไป รอสักครู่แล้วลองใหม่", { "retry-after": "60" }) };
-  if (lim.perDay && counts[1] > lim.perDay) return { ok: false, res: deny(429, "วันนี้คุณใช้ครบโควตาแล้ว ลองใหม่พรุ่งนี้") };
-  if (bucket === "ai" && counts[2] > GLOBAL_AI_PER_DAY) return { ok: false, res: deny(429, "วันนี้ระบบใช้ AI ครบโควตาแล้ว ลองใหม่พรุ่งนี้") };
-
-  return { ok: true, user, db: userDb(user.accessToken) };
+  if (counts[0] > lim.perMin) return deny(429, "ใช้งานถี่เกินไป รอสักครู่แล้วลองใหม่", { "retry-after": "60" });
+  if (lim.perDay && counts[1] > lim.perDay) return deny(429, "วันนี้คุณใช้ครบโควตาแล้ว ลองใหม่พรุ่งนี้");
+  if (bucket === "ai" && counts[2] > GLOBAL_AI_PER_DAY) return deny(429, "วันนี้ระบบใช้ AI ครบโควตาแล้ว ลองใหม่พรุ่งนี้");
+  return null;
 }
 
 /** อ่าน JSON โดยจำกัดขนาด (กันส่งข้อมูลใหญ่มากให้เซิร์ฟเวอร์ค้าง) */
