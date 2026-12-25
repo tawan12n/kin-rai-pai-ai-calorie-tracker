@@ -29,6 +29,7 @@
 1. `npx vercel login` แล้ว `npx vercel link`
 2. ใส่ตัวแปรทั้งหมดข้างบนใน Vercel → Settings → Environment Variables
 3. `npx vercel deploy --prod`
+4. ถ้าอยากให้ deploy อัตโนมัติ เชื่อม repo ด้วย `npx vercel git connect` จากนั้นทุกครั้งที่ push ขึ้น `main` เว็บจริงจะอัปเดตเอง ส่วน branch อื่นจะได้ลิงก์ preview แยก
 
 region ตั้งเป็นสิงคโปร์ (`sin1`) ใน `vercel.json` ควรเลือกให้ใกล้กับ Supabase
 
