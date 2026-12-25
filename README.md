@@ -81,4 +81,4 @@ The SQL to run and the deployment steps are in [docs/SETUP.md](docs/SETUP.md) (T
 ## Notes
 
 - Calorie and macro figures are estimates, not medical advice.
-- Exercise images come from [free-exercise-db](https://github.com/yuhonas/free-exercise-db), and product data from [Open Food Facts](https://world.openfoodfacts.org).
+- Exercise videos are by [MoveKit](https://movekit.com), used with the owner's permission; please don't reuse them without asking MoveKit. Fallback images come from [free-exercise-db](https://github.com/yuhonas/free-exercise-db), and product data from [Open Food Facts](https://world.openfoodfacts.org).

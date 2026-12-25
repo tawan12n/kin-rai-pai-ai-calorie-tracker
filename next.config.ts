@@ -11,8 +11,8 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",
   // รูปท่าออกกำลังกาย (free-exercise-db) + รูปที่ถ่าย/เลือกในเครื่อง
   "img-src 'self' data: blob: https://raw.githubusercontent.com",
-  // กล้องสแกนบาร์โค้ด
-  "media-src 'self' blob:",
+  // วิดีโอท่าจาก MoveKit + กล้องสแกนบาร์โค้ด
+  "media-src 'self' blob: https://nhfzzqhmoyed3wnl.public.blob.vercel-storage.com",
   "font-src 'self' data:",
   // เบราว์เซอร์คุยได้เฉพาะเซิร์ฟเวอร์ของเราเอง (AI/Supabase/Open Food Facts เรียกจากฝั่งเซิร์ฟเวอร์)
   `connect-src 'self'${isDev ? " ws: wss:" : ""}`,

@@ -24,6 +24,7 @@ import {
   type SetEntry,
 } from "@/lib/training";
 import ConfirmButton from "./ConfirmButton";
+import { MOVEKIT_VIDEO } from "@/lib/movekitVideos";
 import ExerciseDemo from "./ExerciseDemo";
 
 const fmt = (n: number) => Math.round(n).toLocaleString();
@@ -36,14 +37,33 @@ const mmss = (ms: number) => {
   return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
 };
 
+// ภาพเล็กของท่า: เฟรมหนึ่งจากวิดีโอ MoveKit (โหลดแค่ส่วนต้นของไฟล์) ถ้าโหลดไม่ได้ใช้ภาพสำรอง
 function Thumb({ id, size = 52 }: { id: string; size?: number }) {
-  const f = demoFrames(id);
-  const url = f?.[1];
-  return url ? (
+  const [failed, setFailed] = useState(false);
+  const video = failed ? undefined : MOVEKIT_VIDEO[id];
+  const image = demoFrames(id)?.[1];
+  const style = { width: size, height: size };
+  if (video) {
+    return (
+      <video
+        key={id}
+        className="thumb mk"
+        src={`${video}#t=0.5`}
+        muted
+        playsInline
+        preload="metadata"
+        tabIndex={-1}
+        aria-hidden
+        style={style}
+        onError={() => setFailed(true)}
+      />
+    );
+  }
+  return image ? (
     // eslint-disable-next-line @next/next/no-img-element
-    <img className="thumb" src={url} alt="" loading="lazy" style={{ width: size, height: size }} />
+    <img className="thumb" src={image} alt="" loading="lazy" style={style} />
   ) : (
-    <span className="thumb thumb-none" style={{ width: size, height: size }}>🏋️</span>
+    <span className="thumb thumb-none" style={style}>🏋️</span>
   );
 }
 

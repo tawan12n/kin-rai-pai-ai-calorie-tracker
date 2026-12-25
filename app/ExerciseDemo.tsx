@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { MOVEKIT_VIDEO } from "@/lib/movekitVideos";
 import { MUSCLE_LABEL, demoFrames, exerciseInfo, videoSearchUrl } from "@/lib/training";
 
-// ภาพท่า: ท่าเริ่ม ↔ ท่าจบ สลับกันเหมือน GIF (free-exercise-db)
+// ภาพท่า: วิดีโอจาก MoveKit ถ้าโหลดไม่ได้ใช้ภาพสำรอง 2 เฟรมสลับกัน (free-exercise-db)
 export default function ExerciseDemo({ exercise, compact = false }: { exercise: string; compact?: boolean }) {
   const frames = demoFrames(exercise);
   const info = exerciseInfo(exercise);
@@ -11,16 +12,31 @@ export default function ExerciseDemo({ exercise, compact = false }: { exercise: 
   const [loaded, setLoaded] = useState(0);
   const [failed, setFailed] = useState(false);
   const [paused, setPaused] = useState(false);
+  const [videoFailed, setVideoFailed] = useState(false);
+  const video = videoFailed ? undefined : MOVEKIT_VIDEO[exercise];
 
   useEffect(() => {
-    if (!frames || paused || loaded < 2) return;
+    if (video || !frames || paused || loaded < 2) return;
     const t = setInterval(() => setFrame((f) => 1 - f), 900);
     return () => clearInterval(t);
-  }, [frames, paused, loaded]);
+  }, [video, frames, paused, loaded]);
 
   return (
     <div className={compact ? "demo compact" : "demo"}>
-      {frames && !failed ? (
+      {video ? (
+        <div className="demo-img mk">
+          <video
+            key={video}
+            src={video}
+            autoPlay
+            muted
+            loop
+            playsInline
+            aria-label={`วิดีโอท่า ${info?.name}`}
+            onError={() => setVideoFailed(true)}
+          />
+        </div>
+      ) : frames && !failed ? (
         <button className="demo-img" onClick={() => setPaused(!paused)} aria-label={paused ? "เล่นต่อ" : "หยุด"}>
           {frames.map((s, i) => (
             // eslint-disable-next-line @next/next/no-img-element
