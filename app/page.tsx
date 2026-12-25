@@ -17,6 +17,7 @@ import {
 import PickFoods from "./PickFoods";
 import ScanPanel from "./ScanPanel";
 import MacroFill from "./MacroFill";
+import MealEditor from "./MealEditor";
 import { localDate, localTime, newId, resizeImage, store, type Preset } from "@/lib/storage";
 import { GOALS, calcPlan, dayTarget, finishDate, macrosFor, type Profile } from "@/lib/profile";
 import { AuthError, authRequest, cachedData, flushOutbox, loadData, pendingCount, persist, saveSetting, upsertById, type AccountUser, type AppData, type Backend, type Mutation, type Snapshot } from "@/lib/data";
@@ -91,6 +92,7 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [editingMeal, setEditingMeal] = useState<string | null>(null); // id มื้อที่กำลังแก้
   const [savePreset, setSavePreset] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -447,6 +449,11 @@ export default function Home() {
 
   function deletePreset(id: string) {
     commit({ presets: presets.filter((p) => p.id !== id) }, { action: "deletePreset", id });
+  }
+
+  function updateMeal(m: Meal) {
+    commit({ meals: upsertById(meals, m) }, { action: "saveMeal", meal: m });
+    setEditingMeal(null);
   }
 
   function deleteMeal(id: string) {
@@ -1110,7 +1117,11 @@ export default function Home() {
                       <span className="time">{m.time}</span>
                       <span className="mt">
                         {m.title}
+                        {m.items.length > 1 && (
+                          <small className="meal-parts">{m.items.map((it) => `${it.name} ${r(it.grams)}g`).join(" · ")}</small>
+                        )}
                         <span className="meal-macros">
+                          <span className="mm grams">{r(m.items.reduce((g, it) => g + it.grams, 0)).toLocaleString()}g</span>
                           <span className="mm protein">โปรตีน {r(t.protein)}g</span>
                           <span className="mm carbs">คาร์บ {r(t.carbs)}g</span>
                           <span className="mm fat">ไขมัน {r(t.fat)}g</span>
@@ -1118,10 +1129,15 @@ export default function Home() {
                       </span>
                       <span className="kcal">{fmt(t.kcal)}</span>
                     </summary>
+                    {editingMeal === m.id ? (
+                      <MealEditor meal={m} customFoods={customFoods} onSave={updateMeal} onCancel={() => setEditingMeal(null)} />
+                    ) : (
+                      <>
                     <table className="meal-table">
                       <thead>
                         <tr>
                           <th>รายการ</th>
+                          <th>กรัม</th>
                           <th>kcal</th>
                           <th className="c-p">P</th>
                           <th className="c-c">C</th>
@@ -1133,10 +1149,8 @@ export default function Home() {
                           const x = itemTotals(it);
                           return (
                             <tr key={i}>
-                              <td>
-                                {it.name}
-                                <small>{it.grams}g</small>
-                              </td>
+                              <td>{it.name}</td>
+                              <td>{r(it.grams)}</td>
                               <td>{r(x.kcal)}</td>
                               <td>{r(x.protein)}</td>
                               <td>{r(x.carbs)}</td>
@@ -1148,6 +1162,7 @@ export default function Home() {
                       <tfoot>
                         <tr>
                           <td>รวม</td>
+                          <td>{r(m.items.reduce((g, it) => g + it.grams, 0))}</td>
                           <td>{r(t.kcal)}</td>
                           <td>{r(t.protein)}</td>
                           <td>{r(t.carbs)}</td>
@@ -1155,12 +1170,19 @@ export default function Home() {
                         </tr>
                       </tfoot>
                     </table>
-                    <ConfirmButton
-                      className="ghost danger"
-                      label="ลบมื้อนี้"
-                      confirmLabel="กดอีกครั้งเพื่อลบ"
-                      onConfirm={() => deleteMeal(m.id)}
-                    />
+                    <div className="meal-actions">
+                      <button className="secondary" onClick={() => setEditingMeal(m.id)}>
+                        ✎ แก้ไขมื้อนี้
+                      </button>
+                      <ConfirmButton
+                        className="ghost danger"
+                        label="ลบมื้อนี้"
+                        confirmLabel="กดอีกครั้งเพื่อลบ"
+                        onConfirm={() => deleteMeal(m.id)}
+                      />
+                    </div>
+                      </>
+                    )}
                   </details>
                 </li>
               );

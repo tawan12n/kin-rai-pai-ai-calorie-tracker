@@ -1103,3 +1103,25 @@ main.auth {
 .thumb.mk { background: #f4f2ee; object-fit: cover; pointer-events: none; }
 .demo-img.mk { background: #f4f2ee; aspect-ratio: 16 / 9; }
 .demo-img.mk video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #f4f2ee; }
+
+/* ---------- แก้มื้อที่บันทึกแล้ว ---------- */
+.mm.grams { color: var(--text); font-weight: 700; }
+.meal-parts { line-height: 1.35; margin-top: 1px; }
+.meal-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 12px; }
+.meal-edit { display: grid; gap: 10px; padding: 4px 0 14px; min-width: 0; }
+.meal-edit .field { margin: 0; }
+.me-when, .me-nut { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.meal-edit input { width: 100%; min-width: 0; }
+.me-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.me-items > li { border: 1px solid var(--line); border-radius: 14px; padding: 10px; display: grid; gap: 8px; min-width: 0; }
+.me-name { display: flex; align-items: center; gap: 6px; }
+.me-name input { flex: 1; font-weight: 600; }
+.me-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.me-row .gram-input { width: 120px; flex: none; }
+.me-sum { font-size: 0.82rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.me-sum b { color: var(--text); font-size: 0.95rem; }
+.me-more { justify-self: start; padding: 2px 0; font-size: 0.8rem; color: var(--accent); }
+.me-nut p { grid-column: 1 / -1; margin: 0; }
+.me-total { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; font-size: 0.88rem; padding: 10px 12px; border-radius: 12px; background: var(--soft); font-variant-numeric: tabular-nums; }
+.meal-edit .error { margin: 0; }
+@media (min-width: 480px) { .me-nut { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
