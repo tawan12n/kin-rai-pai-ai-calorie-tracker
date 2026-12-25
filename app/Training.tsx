@@ -387,6 +387,9 @@ function Today({
 }
 
 // ---------- ระหว่างเล่น ----------
+// เวลาพักระหว่างเซต (วินาที) ตัวแรกคือขั้นต่ำและค่าเริ่มต้น
+const REST_OPTIONS = [180, 240, 300];
+
 function SessionView({
   session,
   plan,
@@ -412,7 +415,7 @@ function SessionView({
 }) {
   const [now, setNow] = useState(Date.now());
   const [restEnd, setRestEnd] = useState<number | null>(null);
-  const [restLen, setRestLen] = useState(90);
+  const [restLen, setRestLen] = useState(REST_OPTIONS[0]);
   const [open, setOpen] = useState<number>(() => Math.max(0, session.rows.findIndex((r) => r.sets.some((s) => !s.done))));
   const [demo, setDemo] = useState<number | null>(null);
   const [swap, setSwap] = useState<number | null>(null);
@@ -664,18 +667,17 @@ function SessionView({
             <span className="rest-label">พัก</span>
             <span className="rest-time">{mmss(restLeft)}</span>
             <div className="rest-bar">
-              <div style={{ width: `${(restLeft / (restLen * 1000)) * 100}%` }} />
+              <div style={{ width: `${Math.min(100, (restLeft / (restLen * 1000)) * 100)}%` }} />
             </div>
-            <button className="pchip" onClick={() => setRestEnd(restEnd - 15000)}>−15</button>
             <button className="pchip" onClick={() => setRestEnd(restEnd + 15000)}>+15</button>
             <button className="pchip" onClick={() => setRestEnd(null)}>ข้าม</button>
           </div>
         ) : (
           <div className="rest idle">
             <span className="muted small-nm">พักระหว่างเซต</span>
-            {[60, 90, 120, 180].map((s) => (
+            {REST_OPTIONS.map((s) => (
               <button key={s} className={restLen === s ? "pchip on" : "pchip"} onClick={() => setRestLen(s)}>
-                {s < 120 ? `${s}วิ` : `${s / 60}นาที`}
+                {s / 60} นาที
               </button>
             ))}
           </div>
