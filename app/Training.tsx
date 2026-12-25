@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { INTENSITIES, burnKcal, type ExercisePlan, type Intensity, type Workout } from "@/lib/exercise";
 import { localDate, newId } from "@/lib/storage";
 import {
   DAY_TEMPLATES,
-  EXERCISES,
+  allExercises,
+  defaultSlot,
   MUSCLE_LABEL,
   SPLIT_NAME,
   WEEKDAYS,
@@ -20,7 +21,9 @@ import {
   weeklySchedule,
   type DayKey,
   type Muscle,
+  type CustomExercise,
   type ProgramCustom,
+  type Slot,
   type SetEntry,
 } from "@/lib/training";
 import ConfirmButton from "./ConfirmButton";
@@ -67,26 +70,97 @@ function Thumb({ id, size = 52 }: { id: string; size?: number }) {
   );
 }
 
+// ท่าที่สร้างเอง: ใช้ได้จากทุกที่ที่เลือกท่า โดยไม่ต้องส่งต่อเป็นทอดๆ
+const MyExercises = createContext<{ list: CustomExercise[]; save: (l: CustomExercise[]) => void }>({ list: [], save: () => {} });
+
+function ExerciseOptions() {
+  const all = allExercises();
+  return Object.entries(MUSCLE_LABEL).map(([m, label]) => (
+    <optgroup key={m} label={label}>
+      {all.filter((x) => x.muscle === m).map((x) => (
+        <option key={x.id} value={x.id}>
+          {x.name}
+          {x.equip && ` · ${x.equip}`}
+        </option>
+      ))}
+    </optgroup>
+  ));
+}
+
+const NEW = "__new";
+
 function ExercisePicker({ onPick, onCancel }: { onPick: (id: string) => void; onCancel: () => void }) {
+  const [creating, setCreating] = useState(false);
+  if (creating) return <ExerciseForm onDone={onPick} onCancel={onCancel} />;
   return (
     <select
       autoFocus
       className="ex-picker"
+      aria-label="เลือกท่า"
       value=""
-      onChange={(e) => (e.target.value ? onPick(e.target.value) : onCancel())}
+      onChange={(e) => (e.target.value === NEW ? setCreating(true) : e.target.value ? onPick(e.target.value) : onCancel())}
       onBlur={onCancel}
     >
       <option value="">เลือกท่า…</option>
-      {Object.entries(MUSCLE_LABEL).map(([m, label]) => (
-        <optgroup key={m} label={label}>
-          {EXERCISES.filter((x) => x.muscle === m).map((x) => (
-            <option key={x.id} value={x.id}>
-              {x.name} · {x.equip}
-            </option>
-          ))}
-        </optgroup>
-      ))}
+      <option value={NEW}>＋ สร้างท่าใหม่เอง</option>
+      <ExerciseOptions />
     </select>
+  );
+}
+
+// สร้างหรือแก้ท่าของตัวเอง
+function ExerciseForm({ initial, onDone, onCancel }: { initial?: CustomExercise; onDone: (id: string) => void; onCancel: () => void }) {
+  const my = useContext(MyExercises);
+  const [name, setName] = useState(initial?.name ?? "");
+  const [muscle, setMuscle] = useState<Muscle>(initial?.muscle ?? "chest");
+  const [equip, setEquip] = useState(initial?.equip ?? "");
+  const [iso, setIso] = useState(!!initial?.iso);
+  const clean = name.trim();
+  const taken = allExercises().some((x) => x.id !== initial?.id && x.name.toLowerCase() === clean.toLowerCase());
+
+  function save() {
+    const ex: CustomExercise = { id: initial?.id ?? `x_${newId()}`, name: clean, muscle, equip: equip.trim(), iso };
+    my.save(initial ? my.list.map((x) => (x.id === ex.id ? ex : x)) : [...my.list, ex]);
+    onDone(ex.id);
+  }
+
+  return (
+    <div className="ex-form">
+      <strong>{initial ? "แก้ท่าของฉัน" : "สร้างท่าใหม่"}</strong>
+      <label className="field">
+        ชื่อท่า
+        <input autoFocus maxLength={80} placeholder="เช่น Hack Squat" value={name} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <div className="ex-form-row">
+        <label className="field">
+          กล้ามเนื้อหลัก
+          <select value={muscle} onChange={(e) => setMuscle(e.target.value as Muscle)}>
+            {Object.entries(MUSCLE_LABEL).map(([m, label]) => (
+              <option key={m} value={m}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          อุปกรณ์ (ไม่บังคับ)
+          <input maxLength={40} placeholder="เช่น เครื่อง" value={equip} onChange={(e) => setEquip(e.target.value)} />
+        </label>
+      </div>
+      <label className="check">
+        <input type="checkbox" checked={iso} onChange={(e) => setIso(e.target.checked)} />
+        ท่าแยกกล้ามเนื้อ (เริ่มที่ 10–15 ครั้ง)
+      </label>
+      {taken && <p className="error">มีท่าชื่อนี้อยู่แล้ว</p>}
+      <div className="actions">
+        <button type="button" className="secondary" onClick={onCancel}>
+          ยกเลิก
+        </button>
+        <button type="button" className="primary" disabled={!clean || taken} onClick={save}>
+          {initial ? "บันทึก" : "สร้างและใช้ท่านี้"}
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -110,16 +184,7 @@ const loadSession = (): Session | null => {
 const storeSession = (s: Session | null) =>
   s ? localStorage.setItem(SESSION_KEY, JSON.stringify(s)) : localStorage.removeItem(SESSION_KEY);
 
-export function TodayWorkout({
-  plan,
-  bmr,
-  date,
-  dateLabel,
-  custom,
-  workouts,
-  onSave,
-  onSaveCustom,
-}: {
+type TodayProps = {
   plan: ExercisePlan;
   bmr: number;
   date: string;
@@ -128,7 +193,30 @@ export function TodayWorkout({
   workouts: Workout[];
   onSave: (w: Workout) => void;
   onSaveCustom: (c: ProgramCustom) => void;
-}) {
+};
+
+export function TodayWorkout({
+  exercises,
+  onSaveExercises,
+  ...rest
+}: TodayProps & { exercises: CustomExercise[]; onSaveExercises: (l: CustomExercise[]) => void }) {
+  return (
+    <MyExercises.Provider value={{ list: exercises, save: onSaveExercises }}>
+      <Today {...rest} />
+    </MyExercises.Provider>
+  );
+}
+
+function Today({
+  plan,
+  bmr,
+  date,
+  dateLabel,
+  custom,
+  workouts,
+  onSave,
+  onSaveCustom,
+}: TodayProps) {
   const schedule = weeklySchedule(plan.weightDays, plan.cardioDays);
   const todayIdx = weekdayOf(date);
   const [selIdx, setSelIdx] = useState(todayIdx);
@@ -175,6 +263,8 @@ export function TodayWorkout({
         workouts={workouts}
         onChange={update}
         onNewRow={newRow}
+        program={slotsFor(session.day, custom)}
+        onProgram={(slots) => onSaveCustom({ ...custom, [session.day]: slots })}
         onDiscard={() => update(null)}
         onFinish={(w, sum) => {
           onSave(w);
@@ -264,7 +354,15 @@ export function TodayWorkout({
               day={day}
               custom={custom}
               editing
-              onChange={(ids) => onSaveCustom({ ...custom, [day]: ids })}
+              onChange={(slots) => onSaveCustom({ ...custom, [day]: slots })}
+              onDeleteExercise={(id) =>
+                // เอาออกจากโปรแกรมทุกวันที่ใช้ท่านี้
+                onSaveCustom(
+                  Object.fromEntries(
+                    Object.entries(custom).map(([d, list]) => [d, list.filter((x) => (typeof x === "string" ? x : x.exercise) !== id)]),
+                  ),
+                )
+              }
               onReset={() => {
                 const next = { ...custom };
                 delete next[day];
@@ -296,6 +394,8 @@ function SessionView({
   workouts,
   onChange,
   onNewRow,
+  program,
+  onProgram,
   onDiscard,
   onFinish,
 }: {
@@ -305,6 +405,8 @@ function SessionView({
   workouts: Workout[];
   onChange: (s: Session) => void;
   onNewRow: (exercise: string, target: string, sets: number, reps: string) => ExRow;
+  program: Slot[]; // โปรแกรมถาวรของวันนี้
+  onProgram: (slots: Slot[]) => void;
   onDiscard: () => void;
   onFinish: (w: Workout, s: Summary) => void;
 }) {
@@ -343,6 +445,17 @@ function SessionView({
     r.sets.filter((s) => s.done && Number(s.reps) > 0).map((s) => ({ exercise: r.exercise, kg: Number(s.kg) || 0, reps: Number(s.reps) })),
   );
   const volume = doneSets.reduce((s, x) => s + x.kg * x.reps, 0);
+
+  // แก้โปรแกรมถาวรของท่าในแถวนี้ (หาตามตำแหน่งก่อน เผื่อมีท่าเดียวกันสองที่)
+  function editProgram(ri: number, next: string | null) {
+    const id = rows[ri].exercise;
+    const at = program[ri]?.exercise === id ? ri : program.findIndex((x) => x.exercise === id);
+    if (at < 0) {
+      if (next) onProgram([...program, defaultSlot(next)]);
+      return;
+    }
+    onProgram(next ? program.map((x, i) => (i === at ? { ...x, exercise: next } : x)) : program.filter((_, i) => i !== at));
+  }
 
   function patchSet(ri: number, si: number, patch: Partial<SetRow>) {
     setRows(rows.map((r, i) => (i !== ri ? r : { ...r, sets: r.sets.map((s, j) => (j === si ? { ...s, ...patch } : s)) })));
@@ -441,8 +554,9 @@ function SessionView({
                   <ConfirmButton
                     className="pchip"
                     label="ลบท่า"
-                    confirmLabel="ยืนยันลบท่า"
+                    confirmLabel="ลบออกจากโปรแกรม?"
                     onConfirm={() => {
+                      editProgram(ri, null);
                       setRows(rows.filter((_, i) => i !== ri));
                       setOpen(-1);
                     }}
@@ -452,6 +566,7 @@ function SessionView({
                   <ExercisePicker
                     onPick={(id) => {
                       const fresh = onNewRow(id, r.target, r.sets.length, r.target.split("×")[1] ?? "8-12");
+                      editProgram(ri, id);
                       setRows(rows.map((x, i) => (i === ri ? fresh : x)));
                       setSwap(null);
                     }}
@@ -524,10 +639,13 @@ function SessionView({
         );
       })}
 
+      <p className="muted small ss-perm">เปลี่ยน เพิ่ม หรือลบท่า จะจำไว้ใช้ครั้งต่อไปด้วย</p>
       {adding ? (
         <ExercisePicker
           onPick={(id) => {
-            setRows([...rows, onNewRow(id, "3×8-12", 3, "8-12")]);
+            const slot = defaultSlot(id);
+            onProgram([...program, slot]);
+            setRows([...rows, onNewRow(id, `${slot.sets}×${slot.reps}`, slot.sets, slot.reps)]);
             setOpen(rows.length);
             setAdding(false);
           }}
@@ -763,43 +881,25 @@ function ProgramDay({
   workouts = [],
   onChange,
   onReset,
+  onDeleteExercise,
 }: {
   day: DayKey;
   custom: ProgramCustom;
   editing: boolean;
   workouts?: Workout[];
-  onChange: (ids: string[]) => void;
+  onChange: (slots: Slot[]) => void;
   onReset: () => void;
+  onDeleteExercise?: (id: string) => void;
 }) {
   const slots = slotsFor(day, custom);
-  const ids = slots.map((s) => s.exercise);
   const [show, setShow] = useState<number | null>(null);
-  const [adding, setAdding] = useState(false);
+  if (editing) return <ProgramEditor slots={slots} isCustom={!!custom[day]} onChange={onChange} onReset={onReset} onDeleteExercise={onDeleteExercise} />;
   return (
     <ul className="tw-list prog-list">
       {slots.map((s, i) => {
         const info = exerciseInfo(s.exercise);
         return (
           <li key={i} className="prog-item">
-            {editing ? (
-              <div className="prog-edit">
-                <Thumb id={s.exercise} size={40} />
-                <select value={s.exercise} onChange={(e) => onChange(ids.map((x, j) => (j === i ? e.target.value : x)))}>
-                  {Object.entries(MUSCLE_LABEL).map(([m, label]) => (
-                    <optgroup key={m} label={label}>
-                      {EXERCISES.filter((x) => x.muscle === m).map((x) => (
-                        <option key={x.id} value={x.id}>
-                          {x.name} · {x.equip}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
-                <button className="icon small" onClick={() => onChange(ids.filter((_, j) => j !== i))} aria-label="เอาท่าออก">
-                  ×
-                </button>
-              </div>
-            ) : (
               <>
                 <button className="prog-row" onClick={() => setShow(show === i ? null : i)}>
                   <Thumb id={s.exercise} size={44} />
@@ -818,29 +918,180 @@ function ProgramDay({
                 </button>
                 {show === i && <ExerciseDemo exercise={s.exercise} compact />}
               </>
-            )}
           </li>
         );
       })}
-      {editing && (
+    </ul>
+  );
+}
+
+const REPS_OK = /^\d{1,3}(-\d{1,3})?$/;
+
+// ช่วงจำนวนครั้ง เช่น 8-12 หรือ 10: บันทึกเมื่อพิมพ์เสร็จ ถ้ารูปแบบผิดกลับเป็นค่าเดิม
+function RepsInput({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) {
+  const [text, setText] = useState<string | null>(null);
+  const commit = () => {
+    const v = (text ?? value).replace(/\s/g, "").replace("–", "-");
+    if (REPS_OK.test(v) && v !== value) onChange(v);
+    setText(null);
+  };
+  return (
+    <input
+      aria-label={label}
+      maxLength={7}
+      value={text ?? value}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+    />
+  );
+}
+
+// แก้โปรแกรมของวัน: เปลี่ยน/เพิ่ม/ลบ/เรียงท่า และตั้งเซต × ครั้ง (บันทึกถาวรทันที)
+function ProgramEditor({
+  slots,
+  isCustom,
+  onChange,
+  onReset,
+  onDeleteExercise,
+}: {
+  slots: Slot[];
+  isCustom: boolean;
+  onChange: (slots: Slot[]) => void;
+  onReset: () => void;
+  onDeleteExercise?: (id: string) => void;
+}) {
+  const my = useContext(MyExercises);
+  const mine = my.list.filter((x) => !x.hidden);
+  const [adding, setAdding] = useState(false);
+  const [creatingFor, setCreatingFor] = useState<number | null>(null);
+  const [editEx, setEditEx] = useState<string | null>(null);
+
+  const patch = (i: number, p: Partial<Slot>) => onChange(slots.map((x, j) => (j === i ? { ...x, ...p } : x)));
+  const move = (i: number, by: number) => {
+    const next = [...slots];
+    [next[i], next[i + by]] = [next[i + by], next[i]];
+    onChange(next);
+  };
+
+  return (
+    <>
+      <p className="muted small">แก้แล้วบันทึกถาวรทันที ใช้กับทุกครั้งที่ถึงวันนี้</p>
+      <ul className="tw-list prog-list">
+        {slots.map((s, i) => {
+          const name = exerciseInfo(s.exercise)?.name ?? "ท่านี้";
+          return (
+            <li key={i} className="prog-slot">
+              {creatingFor === i ? (
+                <ExerciseForm
+                  onDone={(id) => {
+                    patch(i, { exercise: id });
+                    setCreatingFor(null);
+                  }}
+                  onCancel={() => setCreatingFor(null)}
+                />
+              ) : (
+                <>
+                  <div className="prog-edit">
+                    <Thumb key={s.exercise} id={s.exercise} size={40} />
+                    <select
+                      aria-label={`ท่าที่ ${i + 1}`}
+                      value={s.exercise}
+                      onChange={(e) => (e.target.value === NEW ? setCreatingFor(i) : patch(i, { exercise: e.target.value }))}
+                    >
+                      <option value={NEW}>＋ สร้างท่าใหม่เอง</option>
+                      <ExerciseOptions />
+                    </select>
+                    <button className="icon small" onClick={() => onChange(slots.filter((_, j) => j !== i))} aria-label={`เอา ${name} ออก`}>
+                      ×
+                    </button>
+                  </div>
+                  <div className="prog-nums">
+                    <button className="icon small" disabled={s.sets <= 1} onClick={() => patch(i, { sets: s.sets - 1 })} aria-label="ลดเซต">
+                      −
+                    </button>
+                    <span>
+                      <b>{s.sets}</b> เซต
+                    </span>
+                    <button className="icon small" disabled={s.sets >= 10} onClick={() => patch(i, { sets: s.sets + 1 })} aria-label="เพิ่มเซต">
+                      +
+                    </button>
+                    <span>×</span>
+                    <RepsInput value={s.reps} onChange={(reps) => patch(i, { reps })} label={`จำนวนครั้งของ ${name}`} />
+                    <span>{s.exercise === "plank" ? "วิ" : "ครั้ง"}</span>
+                    <span className="prog-move">
+                      <button className="icon small" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`เลื่อน ${name} ขึ้น`}>
+                        ↑
+                      </button>
+                      <button className="icon small" disabled={i === slots.length - 1} onClick={() => move(i, 1)} aria-label={`เลื่อน ${name} ลง`}>
+                        ↓
+                      </button>
+                    </span>
+                  </div>
+                </>
+              )}
+            </li>
+          );
+        })}
         <li className="prog-actions">
           {adding ? (
             <ExercisePicker
               onPick={(id) => {
-                onChange([...ids, id]);
+                onChange([...slots, defaultSlot(id)]);
                 setAdding(false);
               }}
               onCancel={() => setAdding(false)}
             />
           ) : (
             <>
-              <button className="pchip" onClick={() => setAdding(true)}>+ เพิ่มท่า</button>
-              {custom[day] && <button className="pchip" onClick={onReset}>คืนค่าเริ่มต้น</button>}
+              <button className="pchip" onClick={() => setAdding(true)}>
+                + เพิ่มท่า
+              </button>
+              {isCustom && <ConfirmButton className="pchip" label="คืนค่าเริ่มต้น" confirmLabel="ทิ้งที่แก้ไว้?" onConfirm={onReset} />}
             </>
           )}
         </li>
+      </ul>
+
+      {mine.length > 0 && (
+        <details className="my-ex">
+          <summary>ท่าที่ฉันสร้าง ({mine.length})</summary>
+          <ul className="tw-list">
+            {mine.map((x) => (
+              <li key={x.id}>
+                {editEx === x.id ? (
+                  <ExerciseForm initial={x} onDone={() => setEditEx(null)} onCancel={() => setEditEx(null)} />
+                ) : (
+                  <div className="my-ex-row">
+                    <span>
+                      {x.name}
+                      <small className="muted">
+                        {" "}
+                        · {MUSCLE_LABEL[x.muscle]}
+                        {x.equip && ` · ${x.equip}`}
+                      </small>
+                    </span>
+                    <button className="pchip" onClick={() => setEditEx(x.id)}>
+                      ✎ แก้
+                    </button>
+                    <ConfirmButton
+                      className="pchip"
+                      label="ลบ"
+                      ariaLabel={`ลบ ${x.name}`}
+                      confirmLabel="ลบจากทุกวัน?"
+                      onConfirm={() => {
+                        my.save(my.list.map((y) => (y.id === x.id ? { ...y, hidden: true } : y)));
+                        onDeleteExercise?.(x.id);
+                      }}
+                    />
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
-    </ul>
+    </>
   );
 }
 

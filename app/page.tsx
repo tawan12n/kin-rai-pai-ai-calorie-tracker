@@ -22,7 +22,7 @@ import { localDate, localTime, newId, resizeImage, store, type Preset } from "@/
 import { GOALS, calcPlan, dayTarget, finishDate, macrosFor, type Profile } from "@/lib/profile";
 import { AuthError, authRequest, cachedData, flushOutbox, loadData, pendingCount, persist, saveSetting, upsertById, type AccountUser, type AppData, type Backend, type Mutation, type Snapshot } from "@/lib/data";
 import { AccountPanel, AuthScreen } from "./AuthScreen";
-import type { ProgramCustom } from "@/lib/training";
+import { registerExercises, type CustomExercise, type ProgramCustom } from "@/lib/training";
 import type { Workout } from "@/lib/exercise";
 import ExerciseTab from "./ExerciseTab";
 import ConfirmButton from "./ConfirmButton";
@@ -64,6 +64,7 @@ export default function Home() {
   const [quick, setQuick] = useState<QuickSettings>({ pinned: [], hidden: [] });
   const [customFoods, setCustomFoods] = useState<CustomFood[]>([]);
   const [customCats, setCustomCats] = useState<CustomCat[]>([]);
+  const [customExercises, setCustomExercises] = useState<CustomExercise[]>([]);
   const [manageQuick, setManageQuick] = useState(false);
   const [backend, setBackend] = useState<Backend>("local");
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
@@ -107,6 +108,9 @@ export default function Home() {
     setQuick({ pinned: q?.pinned ?? [], hidden: q?.hidden ?? [] });
     setCustomFoods((d.settings.customFoods as CustomFood[]) ?? []);
     setCustomCats((d.settings.customCats as CustomCat[]) ?? []);
+    const ex = (d.settings.customExercises as CustomExercise[]) ?? [];
+    registerExercises(ex);
+    setCustomExercises(ex);
     setBackend(d.backend);
   }
 
@@ -187,6 +191,8 @@ export default function Home() {
     setQuick({ pinned: [], hidden: [] });
     setCustomFoods([]);
     setCustomCats([]);
+    registerExercises([]);
+    setCustomExercises([]);
     setAccount(null);
     setDraft(null);
     setShowSettings(false);
@@ -630,6 +636,12 @@ export default function Home() {
           workouts={workouts}
           date={date}
           dateLabel={thaiDate(date)}
+          customExercises={customExercises}
+          onSaveExercises={(list) => {
+            registerExercises(list);
+            setCustomExercises(list);
+            saveSetting("customExercises", list).then(setSyncMsg);
+          }}
           onSaveWorkout={saveWorkout}
           onDeleteWorkout={deleteWorkout}
           onSavePlan={saveExercisePlan}

@@ -21,7 +21,7 @@ import { localDate, newId } from "@/lib/storage";
 import ExerciseDays from "./ExerciseDays";
 import ConfirmButton from "./ConfirmButton";
 import { LiftStats, SetsSummary, TodayWorkout } from "./Training";
-import type { ProgramCustom } from "@/lib/training";
+import type { CustomExercise, ProgramCustom } from "@/lib/training";
 
 const fmt = (n: number) => Math.round(n).toLocaleString();
 
@@ -36,6 +36,8 @@ type Props = {
   onOpenWizard: () => void;
   program: ProgramCustom;
   onSaveProgram: (c: ProgramCustom) => void;
+  customExercises: CustomExercise[];
+  onSaveExercises: (list: CustomExercise[]) => void;
 };
 
 function weekStart(date: string) {
@@ -74,6 +76,8 @@ export default function ExerciseTab(props: Props) {
               workouts={workouts}
               onSave={props.onSaveWorkout}
               onSaveCustom={props.onSaveProgram}
+              exercises={props.customExercises}
+              onSaveExercises={props.onSaveExercises}
             />
           )}
           <StepsCard

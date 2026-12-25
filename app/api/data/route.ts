@@ -52,7 +52,7 @@ const WorkoutSchema = z.object({
 });
 
 // เก็บได้เฉพาะ setting ที่แอปใช้จริง และขนาดไม่เกิน 500KB ต่อรายการ
-const SettingKey = z.enum(["program", "quick", "customFoods", "customCats"]);
+const SettingKey = z.enum(["program", "quick", "customFoods", "customCats", "customExercises"]);
 const SettingValue = z.unknown().refine((v) => v !== undefined && JSON.stringify(v).length <= 500_000, "ใหญ่เกินไป");
 
 const Action = z.discriminatedUnion("action", [

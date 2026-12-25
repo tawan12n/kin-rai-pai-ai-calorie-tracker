@@ -90,7 +90,18 @@ export const EXERCISES: ExerciseInfo[] = [
   { id: "cable_crunch", name: "Cable Crunch", muscle: "core", equip: "เคเบิล" },
 ];
 
-export const exerciseInfo = (id: string) => EXERCISES.find((e) => e.id === id);
+// ท่าที่ผู้ใช้สร้างเอง (เก็บใน settings: customExercises)
+// hidden = ลบแล้ว: ไม่ให้เลือกอีก แต่ยังเก็บชื่อไว้แสดงในประวัติเก่า
+export type CustomExercise = ExerciseInfo & { hidden?: boolean };
+let customExercises: CustomExercise[] = [];
+/** ให้ exerciseInfo รู้จักท่าที่สร้างเอง เรียกทุกครั้งที่รายการเปลี่ยน */
+export function registerExercises(list: CustomExercise[]) {
+  customExercises = list;
+}
+export const exerciseInfo = (id: string): ExerciseInfo | undefined =>
+  EXERCISES.find((e) => e.id === id) ?? customExercises.find((e) => e.id === id);
+/** ท่าทั้งหมดที่เลือกได้ (ท่าที่สร้างเองขึ้นก่อน) */
+export const allExercises = (): ExerciseInfo[] => [...customExercises.filter((e) => !e.hidden), ...EXERCISES];
 
 // ภาพท่าจาก free-exercise-db (github.com/yuhonas/free-exercise-db, Unlicense)
 // แต่ละท่ามี 2 เฟรม: 0.jpg = ท่าเริ่ม, 1.jpg = ท่าจบ
@@ -315,19 +326,19 @@ export function weeklySchedule(weightDays: number, cardioDays: number) {
 
 export const weekdayOf = (date: string) => (new Date(date + "T12:00:00").getDay() + 6) % 7;
 
-// ท่าที่ผู้ใช้เปลี่ยนเอง: { "push": ["bench", "db_bench", ...] }
-export type ProgramCustom = Partial<Record<DayKey, string[]>>;
+// โปรแกรมที่ผู้ใช้แก้เอง แยกตามวันฝึก (แบบเก่าเก็บแค่ id ท่า ยังอ่านได้)
+export type ProgramCustom = Partial<Record<DayKey, (string | Slot)[]>>;
+
+/** เซต/ครั้งเริ่มต้นตามชนิดท่า (ท่าหลายข้อต่อ vs ท่าแยกกล้าม) */
+export function defaultSlot(id: string): Slot {
+  if (id === "plank") return { exercise: id, sets: 3, reps: "30-60" };
+  return { exercise: id, sets: 3, reps: exerciseInfo(id)?.iso ? "10-15" : "6-10" };
+}
 
 export function slotsFor(day: DayKey, custom: ProgramCustom): Slot[] {
-  const base = DAY_TEMPLATES[day].slots;
-  const ids = custom[day];
-  if (!ids) return base;
-  // ท่าที่เลือกเอง: ตั้งเซต/ครั้งตามชนิดท่า (ท่าหลายข้อต่อ vs ท่าแยกกล้าม)
-  return ids.map((id) => {
-    const info = exerciseInfo(id);
-    if (id === "plank") return { exercise: id, sets: 3, reps: "30-60" };
-    return info?.iso ? { exercise: id, sets: 3, reps: "10-15" } : { exercise: id, sets: 3, reps: "6-10" };
-  });
+  const mine = custom[day];
+  if (!mine) return DAY_TEMPLATES[day].slots;
+  return mine.map((x) => (typeof x === "string" ? defaultSlot(x) : x));
 }
 
 // ---------- สถิติ ----------
