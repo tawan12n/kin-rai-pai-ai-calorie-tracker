@@ -1,0 +1,14 @@
+# ห้ามอัปโหลด secret และไฟล์ที่สร้างเองในเครื่อง (Vercel จะ install/build ใหม่เอง)
+.env
+.env.*
+!.env.local.example
+node_modules
+.next
+out
+*.tsbuildinfo
+.claude
+.vercel
+android
+*.apk
+*.aab
+docs

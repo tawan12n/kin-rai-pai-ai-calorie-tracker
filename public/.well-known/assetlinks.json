@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.kinraipai.twa",
+      "sha256_cert_fingerprints": ["31:9B:F2:38:91:A2:12:28:39:03:BD:13:74:9A:CA:0F:91:5B:5B:D4:AA:CD:83:39:93:80:AC:9F:AF:CB:99:58"]
+    }
+  }
+]

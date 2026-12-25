@@ -1,0 +1,48 @@
+{
+  "packageId": "app.kinraipai.twa",
+  "host": "kin-rai-pai.vercel.app",
+  "name": "Kin Rai Pai",
+  "launcherName": "Kin Rai Pai",
+  "display": "standalone",
+  "themeColor": "#16A34A",
+  "themeColorDark": "#16A34A",
+  "navigationColor": "#F6F7F4",
+  "navigationColorDark": "#000000",
+  "navigationDividerColor": "#00000000",
+  "navigationDividerColorDark": "#00000000",
+  "backgroundColor": "#F6F7F4",
+  "enableNotifications": false,
+  "startUrl": "/",
+  "iconUrl": "https://kin-rai-pai.vercel.app/icon/512",
+  "maskableIconUrl": "https://kin-rai-pai.vercel.app/icon/512",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./kin-rai-pai.keystore",
+    "alias": "kinraipai"
+  },
+  "appVersionName": "4",
+  "appVersion": "4",
+  "appVersionCode": 4,
+  "shortcuts": [],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://kin-rai-pai.vercel.app/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://kin-rai-pai.vercel.app/",
+  "minSdkVersion": 24,
+  "orientation": "portrait",
+  "fingerprints": [
+    {
+      "name": "release",
+      "value": "31:9B:F2:38:91:A2:12:28:39:03:BD:13:74:9A:CA:0F:91:5B:5B:D4:AA:CD:83:39:93:80:AC:9F:AF:CB:99:58"
+    }
+  ],
+  "additionalTrustedOrigins": [],
+  "retainedBundles": []
+}

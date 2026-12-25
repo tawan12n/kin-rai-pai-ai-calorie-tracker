@@ -1,0 +1,25 @@
+# ไลบรารีและไฟล์ที่สร้างอัตโนมัติ
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# ความลับ: ห้ามขึ้น Git (ยกเว้นไฟล์ตัวอย่างที่ไม่มีค่าจริง)
+.env*
+!.env.local.example
+*.keystore
+*.jks
+
+# ตั้งค่าเฉพาะเครื่อง
+.vercel
+.claude/
+
+# แอป Android: ไฟล์ที่ build ได้ใหม่
+android/build/
+android/app/build/
+android/.gradle/
+android/local.properties
+*.apk
+*.aab
+*.idsig
